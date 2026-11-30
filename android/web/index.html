@@ -240,7 +240,7 @@ svg.i{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.8;stro
   </div>
   <nav class="tabs gut" id="tabs"></nav>
   <div class="tools gut" id="tools"></div>
-  <footer class="foot gut"><span id="stat">字數 0</span><span class="sig">作者:ArchieKUO · v1.2</span></footer>
+  <footer class="foot gut"><span id="stat">字數 0</span><span class="sig">作者:ArchieKUO · v1.3</span></footer>
   <div id="pop" class="gut" hidden></div>
 </div>
 <div id="imgUI" hidden></div>
@@ -257,32 +257,33 @@ svg.i{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.8;stro
     <button class="act" data-a="pdf"><svg class="i" viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/></svg>匯出 PDF</button>
     <button class="act" data-a="docx"><svg class="i" viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="m8 12 1.5 6 2.5-5 2.5 5L16 12"/></svg>匯出 Word (.docx)</button>
     <button class="act" data-a="png"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/></svg>匯出圖片 (.png)</button>
-    <button class="act" data-a="import"><svg class="i" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></svg>匯入 Word／文字檔</button>
+    <button class="act" data-a="import"><svg class="i" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></svg>匯入 Word／PDF／文字檔</button>
     <button class="act" data-a="backup"><svg class="i" viewBox="0 0 24 24"><path d="M4 7v12h16V7M2 3h20v4H2zM10 11h4"/></svg>備份匯出（全部文件）</button>
     <button class="act" data-a="restore"><svg class="i" viewBox="0 0 24 24"><path d="M12 21V9M7 14l5-5 5 5M4 3h16"/></svg>備份匯入</button>
     <button class="act" data-a="help"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17.5v.01"/></svg>使用說明</button>
     <div class="themerow"><span>外觀</span><div class="seg" id="themeSeg"><button data-th="system">跟隨系統</button><button data-th="light">淺色</button><button data-th="dark">深色</button></div></div>
   </div>
-  <div class="dfoot"><span id="docCount"></span><span class="sig">作者:ArchieKUO · v1.2</span></div>
+  <div class="dfoot"><span id="docCount"></span><span class="sig">作者:ArchieKUO · v1.3</span></div>
 </aside>
 <div id="toast" hidden></div>
 <div id="busy" hidden><div id="busyMsg">處理中…</div></div>
 <input type="file" id="fImg" accept="image/*" multiple hidden>
 <input type="file" id="fCam" accept="image/*" capture="environment" hidden>
-<input type="file" id="fDoc" accept=".docx,.txt,.md,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden>
+<input type="file" id="fDoc" accept=".docx,.pdf,.txt,.md,application/pdf,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden>
 <input type="file" id="fBak" accept=".json,application/json" hidden>
 
 <script>
 (()=>{
 'use strict';
-const VERSION='1.2';
+const VERSION='1.3';
 const $=s=>document.querySelector(s);
 const ed=$('#ed'), desk=$('#desk'), stage=$('#stage'), sizer=$('#sizer'), pagesEl=$('#pages');
 const LIB={
   docx:'lib/docx-8.5.0.umd.js',
   h2c:'lib/html2canvas-1.4.1.min.js',
   pdf:'lib/jspdf-2.5.1.umd.min.js',
-  mammoth:'lib/mammoth-1.6.0.browser.min.js'
+  mammoth:'lib/mammoth-1.6.0.browser.min.js',
+  pdfjs:'lib/pdfjs/pdf.min.js'
 };
 const GAP=28, PAD=14;
 const SIZES={A4:[794,1123],Letter:[816,1056],A5:[559,794]};
@@ -362,7 +363,7 @@ let z=1,fitZ=1,atFit=true,pillT,mode='page';
 let layoutView=ls.get('zhiyan.layoutView')==='1';
 const RG=10,RP=14; // 自動換行時：螢幕邊距、紙張內距
 function computeFit(){fitZ=Math.min(1,(desk.clientWidth-2*PAD)/geo.W)}
-function modeFor(nz){return(!layoutView&&nz>fitZ*1.01)?'reflow':'page'}
+function modeFor(nz){return(!layoutView&&!(cur&&cur.pdf)&&nz>fitZ*1.01)?'reflow':'page'}
 function stageLeft(){return mode==='reflow'?RG:Math.max(PAD,(desk.clientWidth-geo.W*z)/2)}
 function stageTop(){return mode==='reflow'?RG:PAD}
 function clearPush(){ed.querySelectorAll('[data-push]').forEach(e=>{e.style.marginTop='';e.removeAttribute('data-push');if(!e.getAttribute('style'))e.removeAttribute('style')})}
@@ -671,7 +672,7 @@ function sanitize(html,keepStyle){
     if(n.nodeType===3){dst.appendChild(document.createTextNode(n.nodeValue.replace(/[\r\n\t]+/g,' ')));continue}
     if(n.nodeType!==1)continue;let tag=n.tagName;if(/^(SCRIPT|STYLE|META|LINK|TITLE|NOSCRIPT|IFRAME|OBJECT|SVG|BUTTON|INPUT|SELECT|TEXTAREA|HEAD)$/.test(tag))continue;
     tag=MAP_TAGS[tag]||tag;if(!OK_TAGS.has(tag)){walk(n,dst);continue}
-    if(tag==='IMG'){const s=n.getAttribute('src')||'';if(/^data:image\//.test(s)){const i=document.createElement('img');i.src=s;const w=parseInt(n.getAttribute('width')||n.style.width);if(w)i.style.width=Math.min(w,geo.W-2*geo.m)+'px';dst.appendChild(i)}continue}
+    if(tag==='IMG'){const s=n.getAttribute('src')||'';if(/^data:image\//.test(s)){const i=document.createElement('img');i.src=s;const w=parseInt(n.getAttribute('width')||n.style.width);if(w)i.style.width=Math.min(w,geo.W-2*geo.m)+'px';if(n.classList.contains('pdfpage'))i.className='pdfpage';dst.appendChild(i)}continue}
     const e=document.createElement(tag);
     if(tag==='A'){const h=n.getAttribute('href')||'';if(/^https?:/i.test(h))e.setAttribute('href',h);else{walk(n,dst);continue}}
     if(tag==='TD'||tag==='TH'){['colspan','rowspan'].forEach(a=>{if(n.getAttribute(a))e.setAttribute(a,n.getAttribute(a))})}
@@ -787,7 +788,7 @@ $('#docList').addEventListener('click',async e=>{const row=e.target.closest('.do
     if(a==='delok'){if(d.id===defaultId())ls.set('zhiyan.default','');await store.del(d.id);docs=docs.filter(x=>x!==d);openActs=null;if(d.id===cur.id){if(docs.length)openDoc(docs.slice().sort((a,b)=>b.updated-a.updated)[0]);else await newDoc()}renderList();toast('已刪除')}}});
 $('#bPlus').onclick=async()=>{closePop();await saveNow();await newDoc();toast('已開一張新的空白紙');setTimeout(()=>{ed.focus();placeCaretEnd()},200)};
 $('#bNew').onclick=async()=>{await saveNow();await newDoc();closeDrawer();setTimeout(()=>{ed.focus();placeCaretEnd()},300)};
-async function newDoc(title,html){const d={id:uid(),title:title||'未命名文件 '+(new Date().getMonth()+1)+'/'+new Date().getDate(),html:html||'<p><br></p>',settings:DEF_SET(),updated:Date.now(),pages:1};docs.push(d);await store.put(d).catch(()=>{});openDoc(d);return d}
+async function newDoc(title,html,extra){const d={id:uid(),title:title||'未命名文件 '+(new Date().getMonth()+1)+'/'+new Date().getDate(),html:html||'<p><br></p>',settings:(extra&&extra.settings)||DEF_SET(),pdf:!!(extra&&extra.pdf),updated:Date.now(),pages:1};docs.push(d);await store.put(d).catch(()=>{});openDoc(d);return d}
 function openDoc(d){cur=d;if(!cur.settings)cur.settings=DEF_SET();ls.set('zhiyan.last',d.id);deselectImg();closeFind();ed.innerHTML=d.html||'<p><br></p>';ed.querySelectorAll('td').forEach(fmtCell);$('#tName').textContent=d.title;mode='page';calcGeo();computeFit();z=fitZ;atFit=true;paginate();desk.scrollTop=0;desk.scrollLeft=0;resetHist();renderTools();setSaved(store.db?'ok':'mem');showPill();
   ed.querySelectorAll('img').forEach(i=>{if(!i.complete)i.addEventListener('load',schedulePaginate,{once:true})})}
 
@@ -886,10 +887,24 @@ async function exportDocx(){busy('產生 Word 檔…');await loadScript(LIB.docx
 
 /* ---------- 匯入 ---------- */
 $('#fDoc').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;closeDrawer();await importDocFile(f)};
+async function importPdf(f){const name=f.name.replace(/\.[^.]+$/,'')||'PDF 文件';busy('讀取 PDF…');
+  try{await loadScript(LIB.pdfjs);const L=window.pdfjsLib;L.GlobalWorkerOptions.workerSrc='lib/pdfjs/pdf.worker.min.js';
+    let pdf;try{pdf=await L.getDocument({data:new Uint8Array(await f.arrayBuffer()),cMapUrl:'lib/pdfjs/cmaps/',cMapPacked:true,standardFontDataUrl:'lib/pdfjs/standard_fonts/'}).promise}
+    catch(e){busy();toast(e&&e.name==='PasswordException'?'這份 PDF 有密碼保護，目前打不開':'這份 PDF 讀不出來，檔案可能損壞',true);return}
+    const n=pdf.numPages;const v1=(await pdf.getPage(1)).getViewport({scale:1});const land=v1.width>v1.height;
+    const [pw,ph]=SIZES.A4;const W=land?ph:pw,H=land?pw:ph,m=MARGINS.narrow,cw=W-2*m,ch=H-2*m-40;const parts=[];
+    for(let i=1;i<=n;i++){busy(`讀取 PDF… 第 ${i}／${n} 頁`);const pg=await pdf.getPage(i);const v0=pg.getViewport({scale:1});
+      const dw=Math.floor(Math.min(cw,ch*v0.width/v0.height));const vp=pg.getViewport({scale:Math.min(1800,dw*2.5)/v0.width});
+      const c=document.createElement('canvas');c.width=Math.ceil(vp.width);c.height=Math.ceil(vp.height);const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);
+      await pg.render({canvasContext:g,viewport:vp}).promise;parts.push(`<p style="text-align:center"><img class="pdfpage" src="${c.toDataURL('image/jpeg',.86)}" style="width:${dw}px" alt="第 ${i} 頁"></p>`);
+      if(i<n)parts.push('<hr class="pb">');c.width=c.height=0;pg.cleanup()}
+    await saveNow();await newDoc(name,parts.join('')+'<p><br></p>',{pdf:true,settings:{...DEF_SET(),margin:'narrow',orient:land?'l':'p',pageNum:false}});busy();toast(`已打開「${name}」，共 ${n} 頁`);try{pdf.destroy()}catch(e){}}
+  catch(err){busy();toast('PDF 打開失敗：'+((err&&err.message)||'未知原因'),true)}}
 async function importDocFile(f){const name=f.name.replace(/\.[^.]+$/,'')||'未命名文件';
+  if(/\.pdf$/i.test(f.name)||f.type==='application/pdf')return importPdf(f);
   try{if(/\.docx$/i.test(f.name)){busy('讀取 Word 檔…');await loadScript(LIB.mammoth);const buf=await f.arrayBuffer();const r=await window.mammoth.convertToHtml({arrayBuffer:buf});await saveNow();await newDoc(name,sanitize(r.value,true)||'<p><br></p>');busy();toast('已匯入「'+name+'」')}
     else if(/\.(txt|md)$/i.test(f.name)||f.type.startsWith('text/')){const t=await f.text();await saveNow();await newDoc(name,textToHTML(t));toast('已匯入「'+name+'」')}
-    else toast('只能匯入 .docx 或 .txt 檔',true)}catch(err){busy();toast('這個檔案讀不出來：'+((err&&err.message)||'格式不支援'),true)}}
+    else toast('只能匯入 .docx、.pdf 或 .txt 檔',true)}catch(err){busy();toast('這個檔案讀不出來：'+((err&&err.message)||'格式不支援'),true)}}
 /* 從其他 app 打開或分享過來的檔案、文字、圖片 */
 function b64Bytes(b){const s=atob(b);const u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return u}
 async function handleIncoming(items){if(!items||!items.length)return;closeDrawer();closeSheet();
@@ -897,9 +912,10 @@ async function handleIncoming(items){if(!items||!items.length)return;closeDrawer
   for(const it of rest){
     if(it.kind==='text'){const t=String(it.text||'').trim();if(!t)continue;const title=(it.subject||t.split('\n')[0]).trim().slice(0,24)||'分享的文字';await saveNow();await newDoc(title,textToHTML(t));toast('已開新文件「'+title+'」');continue}
     const nm=it.name||'檔案';const mime=it.mime||'';
-    if(/\.docx$/i.test(nm)||/wordprocessingml/.test(mime))await importDocFile(new File([b64Bytes(it.b64)],/\.docx$/i.test(nm)?nm:nm+'.docx',{type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}));
+    if(/\.pdf$/i.test(nm)||mime==='application/pdf')await importPdf(new File([b64Bytes(it.b64)],/\.pdf$/i.test(nm)?nm:nm+'.pdf',{type:'application/pdf'}));
+    else if(/\.docx$/i.test(nm)||/wordprocessingml/.test(mime))await importDocFile(new File([b64Bytes(it.b64)],/\.docx$/i.test(nm)?nm:nm+'.docx',{type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}));
     else if(/\.(txt|md)$/i.test(nm)||mime.startsWith('text/'))await importDocFile(new File([b64Bytes(it.b64)],/\.(txt|md)$/i.test(nm)?nm:nm+'.txt',{type:'text/plain'}));
-    else toast('「'+nm+'」不是 Word 或文字檔，紙研打不開',true)}
+    else toast('「'+nm+'」不是 Word、PDF 或文字檔，紙研打不開',true)}
   if(imgs.length){const files=imgs.map(it=>new File([b64Bytes(it.b64)],it.name||'image.jpg',{type:it.mime}));
     const s=openSheet(`<h3>收到 ${files.length} 張圖片</h3><p style="font-size:14px;color:var(--ink2);margin:0 0 14px">要放到哪裡？</p><div class="row"><button class="pill nf" data-x="new">開新文件</button><button class="pill pri nf" data-x="cur">加到「${esc(cur.title)}」最後面</button></div>`);
     s.onclick=async e=>{const x=e.target.closest('[data-x]')?.dataset.x;if(!x)return;closeSheet();if(x==='new'){await saveNow();await newDoc()}ed.focus({preventScroll:true});placeCaretEnd();await insertImages(files);if(x==='cur'){const r=ed.lastElementChild;if(r)r.scrollIntoView({block:'center'})}}}}
@@ -908,7 +924,7 @@ window.__zyOpen=()=>{if(!booted||!window.ZY||!window.ZY.takePending)return;let j
 $('#fBak').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
   try{const j=JSON.parse(await f.text());if(!j||!Array.isArray(j.docs))throw new Error('不是紙研的備份檔');let n=0,skip=0;
     for(const d of j.docs){if(!d||typeof d.html!=='string'||typeof d.title!=='string')continue;const ex=docs.find(x=>x.id===d.id);if(ex&&ex.updated===d.updated&&ex.html===d.html){skip++;continue}
-      const nd={id:ex?uid():(d.id||uid()),title:ex?d.title+'（匯入）':d.title,html:sanitize(d.html,true),settings:{...DEF_SET(),...(d.settings||{})},updated:d.updated||Date.now(),pages:d.pages||1};docs.push(nd);await store.put(nd);n++}
+      const nd={id:ex?uid():(d.id||uid()),title:ex?d.title+'（匯入）':d.title,html:sanitize(d.html,true),settings:{...DEF_SET(),...(d.settings||{})},pdf:!!d.pdf,updated:d.updated||Date.now(),pages:d.pages||1};docs.push(nd);await store.put(nd);n++}
     renderList();toast(`已匯入 ${n} 份文件`+(skip?`，${skip} 份已存在所以略過`:''))}catch(err){toast('備份匯入失敗：'+((err&&err.message)||'檔案格式不對'),true)}};
 
 /* ---------- 深色模式 ---------- */
@@ -929,6 +945,8 @@ applyTheme();
 /* ---------- 範例文件 ---------- */
 const SAMPLE=`<h1>紙研使用說明</h1>
 <p style="color:#5a6478">這份說明可以直接修改或刪除，之後從 ☰「使用說明」可以再叫出來。所有文件都自動存在這支手機裡。</p>
+<h2>打開 PDF 和 Word</h2>
+<p>在檔案管理員、LINE 或 Email 點 PDF 或 Word 檔，選「紙研」再按「一律使用」，以後就直接用紙研打開。PDF 每一頁會照原樣放在紙上，可以在旁邊加字、加簽名，再匯出成新的 PDF。</p>
 <h2>開新的空白紙</h2>
 <p>按最上方的 <b>＋</b>，就會開一張全新的空白 A4 紙。舊文件都在 ☰ 選單裡。</p>
 <h2>怎麼放截圖和文字</h2>

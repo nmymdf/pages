@@ -9,4 +9,4 @@
 - Android 安裝檔：https://nmymdf.github.io/pages/zhiyan.apk（`android/` 是原始碼，改網頁後執行 `python3 android/sync-web.py` 再用 Gradle 編譯）
 - 文件只存在手機上，不會上傳。換手機前請在 ☰ 選單「備份匯出」。
 
-`lib/` 內是離線用的開源元件：docx 8.5.0、html2canvas 1.4.1、jsPDF 2.5.1、mammoth 1.6.0（各自依原授權）。
+`lib/` 內是離線用的開源元件：docx 8.5.0、html2canvas 1.4.1、jsPDF 2.5.1、mammoth 1.6.0、pdf.js 3.11.174（各自依原授權）。
