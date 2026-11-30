@@ -1,0 +1,899 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1,user-scalable=no">
+<title>紙研</title>
+<meta name="author" content="ArchieKUO">
+<meta name="description" content="紙研：手機文書編輯器，作者 ArchieKUO">
+<meta name="theme-color" content="#e4e8ef" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0f131a" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="紙研">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" crossorigin="anonymous" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@400;700&family=Cormorant+Garamond:ital,wght@1,600&display=swap">
+<style>
+/* 版面：一個全螢幕 app。上方標題列、中間可縮放的紙張桌面、下方頁籤＋工具列＋作者列 */
+:root{
+  --bg:#e4e8ef; --panel:#ffffff; --ink:#1c2333; --ink2:#5a6478; --line:#d5dae3; --chip:#eef1f6;
+  --accent:#2f4a7a; --accent-ink:#ffffff; --gold:#b8892b; --gold-soft:#f3e9d2;
+  --ok-bg:#e3f2e8; --ok:#2c7a4b; --danger:#c0392b; --danger-bg:#fbe7e4; --dim:rgba(17,21,31,.38);
+  --paper:#ffffff; --paper-ink:#1f2228;
+  --sans:"Noto Sans TC",system-ui,-apple-system,"PingFang TC","Microsoft JhengHei",sans-serif;
+  --serif:"Noto Serif TC","PMingLiU","Songti TC",serif;
+  --sig:"Cormorant Garamond","Noto Serif TC",serif;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0f131a; --panel:#1a202b; --ink:#e8ecf3; --ink2:#9aa4b7; --line:#2c3444; --chip:#252d3b;
+  --accent:#8fb0ea; --accent-ink:#0f131a; --gold:#d9ad55; --gold-soft:#3a2f19;
+  --ok-bg:#183326; --ok:#7fd3a1; --danger:#ff7b6b; --danger-bg:#3a1c19; --dim:rgba(0,0,0,.55); color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0f131a; --panel:#1a202b; --ink:#e8ecf3; --ink2:#9aa4b7; --line:#2c3444; --chip:#252d3b;
+  --accent:#8fb0ea; --accent-ink:#0f131a; --gold:#d9ad55; --gold-soft:#3a2f19;
+  --ok-bg:#183326; --ok:#7fd3a1; --danger:#ff7b6b; --danger-bg:#3a1c19; --dim:rgba(0,0,0,.55); color-scheme:dark}
+[hidden]{display:none!important}
+html,body{margin:0;height:100%;overflow:hidden;touch-action:manipulation}
+body{background:var(--bg);color:var(--ink);font-family:var(--sans);-webkit-tap-highlight-color:transparent}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+input{font:inherit;font-size:16px;color:var(--ink)}
+svg.i{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.sig{font-family:var(--sig);font-style:italic;font-weight:600;color:var(--gold);letter-spacing:.02em}
+.gut{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+
+#app{position:fixed;left:0;right:0;top:0;height:100%;display:flex;flex-direction:column;overflow:hidden}
+/* 標題列 */
+.bar{flex:none;display:flex;align-items:center;gap:6px;padding-top:calc(env(safe-area-inset-top,0px) + 6px);padding-bottom:8px;background:var(--bg)}
+.ib{width:38px;height:38px;border-radius:10px;display:grid;place-items:center;flex:none}
+.ib:active{background:var(--chip)}
+.ib:disabled{opacity:.3}
+.title{flex:1;min-width:0;text-align:left;padding:2px 4px;border-radius:8px}
+.title b{display:block;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.title small{display:block;font-size:11px;color:var(--ink2)}
+.title input{width:100%;font-size:16px;font-weight:700;border:1.5px solid var(--accent);border-radius:8px;padding:4px 8px;background:var(--panel)}
+.title input.err{border-color:var(--danger);background:var(--danger-bg)}
+.saved{font-size:11px;padding:3px 8px;border-radius:99px;flex:none;background:var(--ok-bg);color:var(--ok);white-space:nowrap}
+.saved.ing{background:var(--chip);color:var(--ink2)}
+.saved.err{background:var(--danger-bg);color:var(--danger)}
+
+/* 尋找列 */
+#findbar{flex:none;display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding-bottom:8px;background:var(--bg)}
+#findbar input{flex:1 1 120px;min-width:0;border:1px solid var(--line);background:var(--panel);border-radius:10px;padding:7px 10px}
+#findbar .cnt{font-size:12px;color:var(--ink2);min-width:42px;text-align:center;font-variant-numeric:tabular-nums}
+.pill{height:34px;padding:0 12px;border-radius:10px;background:var(--chip);font-size:13px;white-space:nowrap}
+.pill.pri{background:var(--accent);color:var(--accent-ink)}
+.pill.danger{background:var(--danger);color:#fff}
+
+/* 桌面與紙張 */
+#deskWrap{flex:1;min-height:0;position:relative}
+#desk{position:absolute;inset:0;overflow:auto;touch-action:pan-x pan-y;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+#sizer{position:relative}
+#stage{position:absolute;left:0;top:0;transform-origin:0 0}
+#pages{position:absolute;left:0;top:0;right:0;z-index:-1}
+.pg{position:absolute;left:0;right:0;background:var(--paper);box-shadow:0 1px 2px rgba(0,0,0,.08),0 10px 28px -12px rgba(20,30,60,.35)}
+.pg .hd,.pg .ft{position:absolute;left:0;right:0;text-align:center;font:13px/1.3 var(--sans);color:#8a909c;white-space:pre}
+#ed{outline:none;font-family:var(--serif);font-size:16px;line-height:1.7;color:var(--paper-ink);word-wrap:break-word;overflow-wrap:anywhere;caret-color:#2f4a7a}
+#ed>*{margin-top:0;margin-bottom:.55em}
+#ed h1{font-size:28px;line-height:1.35;margin-bottom:.4em}
+#ed h2{font-size:22px;line-height:1.4;margin-bottom:.4em}
+#ed h3{font-size:18px;line-height:1.45;margin-bottom:.35em}
+#ed blockquote{margin-left:0;margin-right:0;padding:.2em 0 .2em 1em;border-left:3px solid #b8892b;color:#4a5060}
+#ed ul,#ed ol{padding-left:1.6em}
+#ed ul.todo{list-style:none;padding-left:.2em}
+#ed ul.todo li{position:relative;padding-left:1.6em}
+#ed ul.todo li::before{content:"";position:absolute;left:0;top:.38em;width:.9em;height:.9em;border:1.5px solid #5a6478;border-radius:3px;box-sizing:border-box}
+#ed ul.todo li.ok{color:#8a909c;text-decoration:line-through}
+#ed ul.todo li.ok::before{background:#2f4a7a;border-color:#2f4a7a}
+#ed ul.todo li.ok::after{content:"";position:absolute;left:.3em;top:.5em;width:.25em;height:.5em;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg)}
+#ed table{border-collapse:collapse;width:100%;font-family:var(--sans);font-size:14px;line-height:1.5}
+#ed td,#ed th{border:1px solid #c9cfd9;padding:5px 8px;vertical-align:top;min-width:2em}
+#ed th{background:#f1f3f7;font-weight:700;text-align:left}
+#ed td.num{text-align:right;font-variant-numeric:tabular-nums}
+#ed td.neg{color:#c0392b}
+#ed img{max-width:100%;height:auto;vertical-align:bottom}
+#ed a{color:#2f4a7a;text-decoration:underline}
+#ed hr{border:0;border-top:1px solid #c9cfd9;margin:.8em 0}
+#ed hr.pb{border-top:1.5px dashed #9aa4b7;position:relative;overflow:visible}
+#ed hr.pb::after{content:"分頁";position:absolute;left:50%;top:-.8em;transform:translateX(-50%);background:#fff;padding:0 .5em;font:12px var(--sans);color:#8a909c}
+#ed mark{background:#fff0a8}
+#ed:empty::before{content:"在這裡輸入，或長按貼上截圖…";color:#9aa4b7}
+::highlight(find){background:#ffe58a;color:inherit}
+::highlight(findcur){background:#ff9f43;color:#000}
+
+#zoomPill{position:absolute;right:max(14px,env(safe-area-inset-right,0px));top:8px;z-index:5;background:rgba(28,35,51,.82);color:#fff;font-size:12px;padding:5px 10px;border-radius:99px;font-variant-numeric:tabular-nums;transition:opacity .3s}
+#zoomPill.faint{opacity:.45}
+
+/* 圖片選取 */
+#imgUI{position:fixed;inset:0;pointer-events:none;z-index:20}
+#imgUI .box{position:absolute;outline:2px solid var(--accent);outline-offset:2px;border-radius:2px}
+#imgUI .h{position:absolute;width:26px;height:26px;margin:-13px 0 0 -13px;pointer-events:auto;touch-action:none;display:grid;place-items:center}
+#imgUI .h::before{content:"";width:13px;height:13px;border-radius:50%;background:#fff;border:2.5px solid var(--accent);box-shadow:0 1px 3px rgba(0,0,0,.3)}
+#imgUI .menu{position:absolute;display:flex;background:#1c2333;color:#fff;border-radius:12px;pointer-events:auto;box-shadow:0 8px 20px -6px rgba(0,0,0,.4);font-size:13px;white-space:nowrap}
+#imgUI .menu button{padding:9px 11px;color:#fff}
+#imgUI .menu button+button{border-left:1px solid #39425a}
+#imgUI .menu .size{padding:9px 10px;color:#b8c2d6;font-variant-numeric:tabular-nums}
+
+/* 頁籤與工具列 */
+.tabs{flex:none;display:flex;gap:4px;padding-top:8px;background:var(--panel);border-top:1px solid var(--line);overflow-x:auto;scrollbar-width:none}
+.tabs::-webkit-scrollbar,.tools::-webkit-scrollbar{display:none}
+.tab{padding:6px 13px;border-radius:99px;font-size:13px;color:var(--ink2);white-space:nowrap;flex:none}
+.tab.on{background:var(--ink);color:var(--panel)}
+.tab.ctx{color:var(--gold);box-shadow:inset 0 0 0 1.5px var(--gold)}
+.tab.ctx.on{background:var(--gold);color:#fff;box-shadow:none}
+.tools{flex:none;display:flex;gap:5px;padding-top:8px;padding-bottom:8px;background:var(--panel);overflow-x:auto;scrollbar-width:none}
+.t{min-width:40px;height:40px;border-radius:10px;display:grid;place-items:center;font-size:16px;background:var(--chip);flex:none;white-space:nowrap}
+.t.txt{padding:0 12px;font-size:13px}
+.t.sel{padding:0 10px;font-size:13px;min-width:56px;justify-content:start}
+.t.on{background:var(--ink);color:var(--panel)}
+.t:active{filter:brightness(.92)}
+.t .ca{border-bottom:3px solid var(--danger);line-height:1}
+.t .hl{background:#fff0a8;color:#1c2333;padding:0 3px;border-radius:2px;font-size:13px}
+.foot{flex:none;display:flex;justify-content:space-between;align-items:center;gap:8px;padding-top:2px;padding-bottom:calc(env(safe-area-inset-bottom,0px) + 8px);font-size:11.5px;color:var(--ink2);background:var(--panel);font-variant-numeric:tabular-nums}
+.foot .sig{font-size:14px}
+
+/* 彈出選項 */
+#pop{position:absolute;left:0;right:0;z-index:30;background:var(--panel);border-top:1px solid var(--line);box-shadow:0 -10px 24px -14px rgba(0,0,0,.35);padding-top:10px;padding-bottom:10px;display:flex;flex-wrap:wrap;gap:6px;max-height:46vh;overflow:auto}
+#pop .lbl{width:100%;font-size:11px;letter-spacing:.1em;color:var(--ink2)}
+#pop .o{min-height:38px;padding:0 13px;border-radius:10px;background:var(--chip);font-size:14px}
+#pop .o.on{background:var(--ink);color:var(--panel)}
+#pop .sw{width:38px;height:38px;border-radius:50%;border:2px solid var(--line)}
+#pop .sw.on{outline:3px solid var(--accent);outline-offset:1px}
+#pop .msg{width:100%;font-size:14px}
+
+/* 底部面板 */
+#dim{position:fixed;inset:0;background:var(--dim);z-index:40}
+#sheet{position:fixed;left:0;right:0;bottom:0;z-index:41;background:var(--panel);border-radius:22px 22px 0 0;padding-top:10px;padding-bottom:calc(env(safe-area-inset-bottom,0px) + 14px);box-shadow:0 -12px 30px -12px rgba(0,0,0,.4);max-height:88%;overflow:auto}
+.grab{width:38px;height:4px;border-radius:9px;background:var(--line);margin:0 auto 12px}
+#sheet h3{margin:0 0 10px;font-size:15px}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px 8px}
+.cell{display:flex;flex-direction:column;align-items:center;gap:6px;font-size:12px;color:var(--ink2)}
+.cell .ic{width:52px;height:52px;border-radius:15px;background:var(--chip);display:grid;place-items:center;color:var(--accent)}
+.cell .ic svg{width:24px;height:24px}
+.cell.hot .ic{background:var(--gold-soft);color:var(--gold)}
+.field{display:flex;flex-direction:column;gap:5px;margin-bottom:12px}
+.field label{font-size:12px;color:var(--ink2)}
+.field input{border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:9px 12px}
+.field input.err{border-color:var(--danger);background:var(--danger-bg)}
+.field .em{font-size:12px;color:var(--danger)}
+.row{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.stepper{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+.stepper span{min-width:3.5em;font-size:14px}
+.stepper b{min-width:2ch;text-align:center;font-size:18px;font-variant-numeric:tabular-nums}
+.stepper button{width:38px;height:38px;border-radius:10px;background:var(--chip);font-size:18px}
+#sigpad{width:100%;height:190px;border:1px dashed var(--line);border-radius:12px;background:#fff;touch-action:none;display:block;margin-bottom:12px}
+
+/* 文件選單 */
+#drawer{position:fixed;top:0;bottom:0;left:0;width:min(86%,360px);z-index:50;background:var(--panel);display:flex;flex-direction:column;box-shadow:12px 0 30px -12px rgba(0,0,0,.45);transform:translateX(-105%);transition:transform .25s ease;padding-top:calc(env(safe-area-inset-top,0px) + 18px);padding-left:env(safe-area-inset-left,0px)}
+#drawer.open{transform:none}
+#drawerDim{position:fixed;inset:0;background:var(--dim);z-index:49}
+.brand{padding:0 20px 12px;display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.brand b{font-family:var(--serif);font-size:22px}
+#docSearch{margin:0 16px 10px;border:0;background:var(--chip);border-radius:12px;padding:9px 12px}
+.new{margin:0 16px 8px;background:var(--ink);color:var(--panel);border-radius:12px;padding:11px;font-size:14px;font-weight:500}
+.dlbl{font-size:11px;letter-spacing:.1em;color:var(--ink2);padding:8px 20px 4px}
+#docList{flex:1;min-height:0;overflow:auto}
+.doc{display:flex;gap:12px;align-items:center;padding:8px 8px 8px 20px}
+.doc.on{background:var(--gold-soft)}
+.doc .open{flex:1;min-width:0;display:flex;gap:12px;align-items:center;text-align:left}
+.thumb{width:34px;height:44px;border-radius:3px;background:#fff;border:1px solid var(--line);padding:6px 5px;display:flex;flex-direction:column;gap:3px;flex:none}
+.thumb i{height:2px;background:#cfd5df;border-radius:2px}
+.thumb i:first-child{background:#5a6478;width:70%}
+.doc .nm{min-width:0}
+.doc .nm b{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.doc .nm small{font-size:11px;color:var(--ink2)}
+.doc .more{width:38px;height:38px;border-radius:10px;display:grid;place-items:center;flex:none;color:var(--ink2)}
+.docacts{display:flex;gap:6px;padding:2px 16px 10px 66px;flex-wrap:wrap;align-items:center}
+.docacts .q{font-size:13px;color:var(--danger);width:100%}
+.docacts input{flex:1 1 140px;min-width:0;border:1.5px solid var(--accent);border-radius:10px;padding:7px 10px;background:var(--bg)}
+.docacts input.err{border-color:var(--danger);background:var(--danger-bg)}
+.acts{border-top:1px solid var(--line);padding:6px 0}
+.act{display:flex;align-items:center;gap:12px;padding:10px 20px;font-size:14px;width:100%;text-align:left}
+.act svg{color:var(--accent)}
+.act:active{background:var(--chip)}
+.dfoot{display:flex;justify-content:space-between;align-items:center;padding:10px 20px calc(env(safe-area-inset-bottom,0px) + 14px);border-top:1px solid var(--line);font-size:12px;color:var(--ink2)}
+.dfoot .sig{font-size:15px}
+.empty{padding:24px 20px;font-size:13px;color:var(--ink2);line-height:1.7}
+
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:150px;z-index:60;background:#1c2333;color:#fff;padding:10px 16px;border-radius:12px;font-size:13.5px;max-width:calc(100% - 32px);box-shadow:0 8px 24px -8px rgba(0,0,0,.5);line-height:1.6}
+#toast.err{background:#a8322a}
+#busy{position:fixed;inset:0;z-index:70;background:var(--dim);display:grid;place-items:center}
+#busy div{background:var(--panel);padding:16px 22px;border-radius:14px;font-size:14px}
+#shot{position:fixed;left:0;top:0;z-index:-5;overflow:hidden;background:#fff;pointer-events:none}
+@media (prefers-reduced-motion:reduce){#drawer{transition:none}}
+</style>
+</head>
+<body>
+<div id="app">
+  <header class="bar gut">
+    <button class="ib nf" id="bMenu" aria-label="文件選單"><svg class="i" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+    <div class="title" id="titleBox"><button class="nf" id="titleBtn" style="width:100%;text-align:left"><b id="tName">—</b><small id="tSub"></small></button></div>
+    <span class="saved" id="saved">✓ 已存</span>
+    <button class="ib nf" id="bUndo" aria-label="復原"><svg class="i" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg></button>
+    <button class="ib nf" id="bRedo" aria-label="重做"><svg class="i" viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/></svg></button>
+  </header>
+  <div id="findbar" class="gut" hidden>
+    <input id="fQ" placeholder="尋找" enterkeyhint="search" autocomplete="off">
+    <span class="cnt" id="fCnt">0/0</span>
+    <button class="pill nf" id="fPrev" aria-label="上一個">↑</button>
+    <button class="pill nf" id="fNext" aria-label="下一個">↓</button>
+    <button class="pill nf" id="fClose" aria-label="關閉">✕</button>
+    <input id="fR" placeholder="取代為" enterkeyhint="done" autocomplete="off">
+    <button class="pill nf" id="fRep">取代</button>
+    <button class="pill pri nf" id="fAll">全部取代</button>
+  </div>
+  <div id="deskWrap">
+    <main id="desk">
+      <div id="sizer"><div id="stage"><div id="pages"></div><div id="ed" contenteditable="true" spellcheck="false" autocapitalize="off"></div></div></div>
+    </main>
+    <button id="zoomPill" class="nf">符合寬度 · 100%</button>
+  </div>
+  <nav class="tabs gut" id="tabs"></nav>
+  <div class="tools gut" id="tools"></div>
+  <footer class="foot gut"><span id="stat">字數 0</span><span class="sig">作者:ArchieKUO · v1.0</span></footer>
+  <div id="pop" class="gut" hidden></div>
+</div>
+<div id="imgUI" hidden></div>
+<div id="dim" hidden></div>
+<div id="sheet" class="gut" hidden></div>
+<div id="drawerDim" hidden></div>
+<aside id="drawer" aria-label="文件選單">
+  <div class="brand"><b>紙研</b><span class="sig">作者:ArchieKUO</span></div>
+  <input id="docSearch" placeholder="搜尋文件…" autocomplete="off">
+  <button class="new" id="bNew">＋ 新文件</button>
+  <div class="dlbl">我的文件 · 存在這支手機</div>
+  <div id="docList"></div>
+  <div class="acts">
+    <button class="act" data-a="pdf"><svg class="i" viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/></svg>匯出 PDF</button>
+    <button class="act" data-a="docx"><svg class="i" viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="m8 12 1.5 6 2.5-5 2.5 5L16 12"/></svg>匯出 Word (.docx)</button>
+    <button class="act" data-a="png"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/></svg>匯出圖片 (.png)</button>
+    <button class="act" data-a="import"><svg class="i" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></svg>匯入 Word／文字檔</button>
+    <button class="act" data-a="backup"><svg class="i" viewBox="0 0 24 24"><path d="M4 7v12h16V7M2 3h20v4H2zM10 11h4"/></svg>備份匯出（全部文件）</button>
+    <button class="act" data-a="restore"><svg class="i" viewBox="0 0 24 24"><path d="M12 21V9M7 14l5-5 5 5M4 3h16"/></svg>備份匯入</button>
+    <button class="act" data-a="theme"><svg class="i" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg><span id="themeLbl">深色模式：跟隨系統</span></button>
+  </div>
+  <div class="dfoot"><span id="docCount"></span><span class="sig">作者:ArchieKUO · v1.0</span></div>
+</aside>
+<div id="toast" hidden></div>
+<div id="busy" hidden><div id="busyMsg">處理中…</div></div>
+<input type="file" id="fImg" accept="image/*" multiple hidden>
+<input type="file" id="fCam" accept="image/*" capture="environment" hidden>
+<input type="file" id="fDoc" accept=".docx,.txt,.md,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden>
+<input type="file" id="fBak" accept=".json,application/json" hidden>
+
+<script>
+(()=>{
+'use strict';
+const VERSION='1.0';
+const $=s=>document.querySelector(s);
+const ed=$('#ed'), desk=$('#desk'), stage=$('#stage'), sizer=$('#sizer'), pagesEl=$('#pages');
+const LIB={
+  docx:'lib/docx-8.5.0.umd.js',
+  h2c:'lib/html2canvas-1.4.1.min.js',
+  pdf:'lib/jspdf-2.5.1.umd.min.js',
+  mammoth:'lib/mammoth-1.6.0.browser.min.js'
+};
+const GAP=28, PAD=14;
+const SIZES={A4:[794,1123],Letter:[816,1056],A5:[559,794]};
+const MARGINS={narrow:48,normal:96,wide:144};
+const ICON={
+  paste:'<rect x="8" y="3" width="8" height="4" rx="1"/><path d="M8 5H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/>',
+  photo:'<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/>',
+  cam:'<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
+  table:'<rect x="3" y="4" width="18" height="16" rx="1"/><path d="M3 10h18M3 15h18M9 4v16M15 4v16"/>',
+  link:'<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
+  date:'<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>',
+  pb:'<path d="M4 12h3M10 12h4M17 12h3M7 5v4h10V5M7 19v-4h10v4"/>',
+  sign:'<path d="M3 17c3-1 4-9 7-9s0 9 3 9 3-5 5-5 2 3 3 3"/><path d="M3 21h18"/>',
+  hr:'<path d="M3 12h18"/>'
+};
+const svg=(p)=>`<svg class="i" viewBox="0 0 24 24">${p}</svg>`;
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+const ls={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+
+/* ---------- 儲存（手機 IndexedDB） ---------- */
+const store={db:null,mem:new Map(),ok:true,
+  open(){return new Promise(res=>{try{const r=indexedDB.open('zhiyan',1);r.onupgradeneeded=()=>r.result.createObjectStore('docs',{keyPath:'id'});r.onsuccess=()=>{this.db=r.result;res()};r.onerror=()=>{this.ok=false;res()}}catch(e){this.ok=false;res()}})},
+  _tx(mode){return this.db.transaction('docs',mode).objectStore('docs')},
+  all(){if(!this.db)return Promise.resolve([...this.mem.values()]);return new Promise((res,rej)=>{const r=this._tx('readonly').getAll();r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})},
+  put(d){if(!this.db){this.mem.set(d.id,d);return Promise.resolve()}return new Promise((res,rej)=>{const t=this.db.transaction('docs','readwrite');t.objectStore('docs').put(d);t.oncomplete=()=>res();t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error)})},
+  del(id){if(!this.db){this.mem.delete(id);return Promise.resolve()}return new Promise((res,rej)=>{const t=this.db.transaction('docs','readwrite');t.objectStore('docs').delete(id);t.oncomplete=()=>res();t.onerror=()=>rej(t.error)})}
+};
+const DEF_SET=()=>({size:'A4',orient:'p',margin:'normal',header:'',footer:'',pageNum:true});
+let docs=[], cur=null, geo=null, pageCount=1;
+
+/* ---------- 小工具：提示、忙碌 ---------- */
+let toastT;
+function toast(msg,err){const t=$('#toast');t.textContent=msg;t.className=err?'err':'';t.hidden=false;const tb=$('#tabs').getBoundingClientRect();t.style.bottom=(window.innerHeight-tb.top+12)+'px';clearTimeout(toastT);toastT=setTimeout(()=>t.hidden=true,err?4200:2400)}
+function busy(msg){$('#busyMsg').textContent=msg||'處理中…';$('#busy').hidden=!msg}
+const libCache={};
+function loadScript(u){return libCache[u]||(libCache[u]=new Promise((res,rej)=>{const s=document.createElement('script');s.src=u;s.onload=res;s.onerror=()=>{delete libCache[u];rej(new Error('元件載入失敗，請確認網路後再試'))};document.head.appendChild(s)}))}
+
+/* ---------- 版面幾何 ---------- */
+function calcGeo(){const s=cur.settings;let [w,h]=SIZES[s.size]||SIZES.A4;if(s.orient==='l')[w,h]=[h,w];const m=MARGINS[s.margin]||96;geo={W:w,H:h,m,P:h+GAP,cH:h-2*m};
+  stage.style.width=w+'px';ed.style.padding=`${m}px ${m}px ${m}px`;ed.style.boxSizing='border-box';}
+
+/* ---------- 分頁計算 ---------- */
+let pgRaf=0;
+function schedulePaginate(){if(!pgRaf)pgRaf=requestAnimationFrame(()=>{pgRaf=0;paginate()})}
+function paginate(){
+  ed.querySelectorAll('[data-push]').forEach(e=>{e.style.marginTop='';e.removeAttribute('data-push');if(!e.getAttribute('style'))e.removeAttribute('style')});
+  const {H,m,P,cH}=geo;let force=null,last=m;
+  const units=[];for(const c of ed.children){if(c.tagName==='UL'||c.tagName==='OL'){for(const li of c.children)if(li.tagName==='LI')units.push(li)}else units.push(c)}
+  for(const u of units){
+    const top=u.offsetTop,h=u.offsetHeight;
+    if(u.tagName==='HR'&&u.classList.contains('pb')){force=Math.floor(top/P);last=Math.max(last,top+h);continue}
+    const k=Math.floor(top/P),ce=k*P+H-m;let target=null;
+    if(force!==null){const t=(force+1)*P+m;if(top<t)target=t;force=null}
+    else if(top>=ce)target=(k+1)*P+m;
+    else if(top+h>ce&&h<=cH&&top>k*P+m+1)target=(k+1)*P+m;
+    if(target!==null){u.style.marginTop=(target-top)+'px';u.dataset.push=''}
+    last=Math.max(last,u.offsetTop+u.offsetHeight);
+  }
+  let n=Math.max(1,Math.floor((last-1)/P)+1);if(force!==null)n=Math.max(n,force+2);
+  pageCount=n;const total=n*P-GAP;ed.style.minHeight=total+'px';stage.style.height=total+'px';
+  drawPages();updateSizer();updateSub();updateStat();if(selImg)placeImgUI();
+}
+function drawPages(){
+  const {H,m,P}=geo,s=cur.settings;let h='';
+  for(let k=0;k<pageCount;k++){
+    const ft=[s.footer,s.pageNum?`第 ${k+1} 頁／共 ${pageCount} 頁`:''].filter(Boolean).join('　');
+    h+=`<div class="pg" style="top:${k*P}px;height:${H}px">${s.header?`<div class="hd" style="top:${Math.max(12,m/2-9)}px">${esc(s.header)}</div>`:''}${ft?`<div class="ft" style="bottom:${Math.max(12,m/2-9)}px">${esc(ft)}</div>`:''}</div>`;
+  }
+  pagesEl.innerHTML=h;
+}
+
+/* ---------- 縮放（手指） ---------- */
+let z=1,fitZ=1,atFit=true,pillT;
+function computeFit(){fitZ=Math.min(1,(desk.clientWidth-2*PAD)/geo.W)}
+function stageLeft(){return Math.max(PAD,(desk.clientWidth-geo.W*z)/2)}
+function updateSizer(){const H=parseFloat(stage.style.height)||geo.H;sizer.style.width=Math.max(desk.clientWidth,geo.W*z+2*PAD)+'px';sizer.style.height=(H*z+2*PAD)+'px';stage.style.left=stageLeft()+'px';stage.style.top=PAD+'px';stage.style.transform=`scale(${z})`}
+function setZoom(nz,ax,ay){
+  nz=clamp(nz,fitZ*.5,Math.max(fitZ*3,1.5));if(ax==null){ax=desk.clientWidth/2;ay=desk.clientHeight/2}
+  const sx=(desk.scrollLeft+ax-stageLeft())/z,sy=(desk.scrollTop+ay-PAD)/z;
+  z=nz;atFit=Math.abs(z-fitZ)<.005;updateSizer();
+  desk.scrollLeft=sx*z+stageLeft()-ax;desk.scrollTop=sy*z+PAD-ay;
+  showPill();if(selImg)placeImgUI();
+}
+function showPill(){const p=$('#zoomPill');const pct=Math.round(z/fitZ*100);p.textContent=atFit?'符合寬度 · 100%':pct+'%';p.classList.remove('faint');clearTimeout(pillT);pillT=setTimeout(()=>p.classList.add('faint'),1800)}
+function fit(){computeFit();setZoom(fitZ,0,0);desk.scrollLeft=0}
+let pinch=null,lastTap=0;
+desk.addEventListener('touchstart',e=>{if(e.touches.length===2){const[a,b]=e.touches;const r=desk.getBoundingClientRect();pinch={d:Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY),z0:z};pinch.r=r;e.preventDefault()}},{passive:false});
+desk.addEventListener('touchmove',e=>{if(pinch&&e.touches.length===2){e.preventDefault();const[a,b]=e.touches;const d=Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY);setZoom(pinch.z0*d/pinch.d,(a.clientX+b.clientX)/2-pinch.r.left,(a.clientY+b.clientY)/2-pinch.r.top)}},{passive:false});
+desk.addEventListener('touchend',e=>{if(pinch&&e.touches.length<2){pinch=null;return}
+  if(e.changedTouches.length===1&&!ed.contains(e.target)&&!e.target.closest('.pg')){const now=Date.now();if(now-lastTap<320){fit();lastTap=0}else lastTap=now}});
+desk.addEventListener('dblclick',e=>{if(!ed.contains(e.target))fit()});
+desk.addEventListener('wheel',e=>{if(e.ctrlKey||e.metaKey){e.preventDefault();const r=desk.getBoundingClientRect();setZoom(z*Math.exp(-e.deltaY*.01),e.clientX-r.left,e.clientY-r.top)}},{passive:false});
+desk.addEventListener('scroll',()=>{if(selImg)placeImgUI()},{passive:true});
+$('#zoomPill').addEventListener('click',fit);
+// 讓 iOS 不要整頁縮放
+document.addEventListener('gesturestart',e=>e.preventDefault());
+
+/* ---------- 鍵盤出現時，app 跟著可視區域 ---------- */
+const app=$('#app');
+function fitViewport(){const vv=window.visualViewport;if(!vv)return;app.style.height=vv.height+'px';app.style.top=vv.offsetTop+'px';const wasFit=atFit;if(geo){computeFit();if(wasFit){z=fitZ;atFit=true;updateSizer()}else updateSizer()}}
+if(window.visualViewport){visualViewport.addEventListener('resize',fitViewport);visualViewport.addEventListener('scroll',fitViewport)}
+window.addEventListener('resize',fitViewport);
+
+/* ---------- 選取範圍保存 ---------- */
+let savedRange=null;
+function inEd(n){return n&&(n===ed||ed.contains(n))}
+function saveSel(){const s=getSelection();if(s.rangeCount&&inEd(s.anchorNode))savedRange=s.getRangeAt(0).cloneRange()}
+function restoreSel(){const s=getSelection();if(s.rangeCount&&inEd(s.anchorNode)&&document.activeElement===ed)return true;if(!savedRange||!inEd(savedRange.startContainer))return false;ed.focus({preventScroll:true});s.removeAllRanges();s.addRange(savedRange);return true}
+function placeCaretEnd(){const r=document.createRange();r.selectNodeContents(ed);r.collapse(false);const s=getSelection();s.removeAllRanges();s.addRange(r);savedRange=r.cloneRange()}
+function ensureSel(){if(!restoreSel()){ed.focus({preventScroll:true});placeCaretEnd()}}
+document.addEventListener('mousedown',e=>{if(e.target.closest('.nf'))e.preventDefault()});
+
+/* ---------- 指令 ---------- */
+function exec(cmd,val){ensureSel();try{document.execCommand('styleWithCSS',false,true)}catch(e){}document.execCommand(cmd,false,val);changed();updateState()}
+function closestIn(n,sel){while(n&&n!==ed){if(n.nodeType===1&&n.matches(sel))return n;n=n.parentNode}return null}
+function curNode(){const s=getSelection();if(s.rangeCount&&inEd(s.anchorNode))return s.anchorNode;return savedRange?savedRange.startContainer:null}
+function selBlocks(){
+  ensureSel();const r=getSelection().getRangeAt(0);const B='p,h1,h2,h3,h4,li,blockquote,pre,div,td,th';
+  const start=closestIn(r.startContainer,B);if(r.collapsed)return start?[start]:[];
+  const all=[...ed.querySelectorAll(B)].filter(b=>r.intersectsNode(b));
+  return all.filter(b=>!all.some(o=>o!==b&&b.contains(o)));
+}
+function setFontSize(pt){
+  exec('fontSize','7');
+  ed.querySelectorAll('font[size="7"]').forEach(f=>{const s=document.createElement('span');s.style.fontSize=pt+'pt';while(f.firstChild)s.appendChild(f.firstChild);f.replaceWith(s)});
+  ed.querySelectorAll('span[style*="xxx-large"],span[style*="-webkit-xxx-large"]').forEach(s=>s.style.fontSize=pt+'pt');
+  changed();
+}
+function blockFormat(tag){ensureSel();document.execCommand('formatBlock',false,'<'+tag+'>');changed();updateState()}
+function toggleTodo(){ensureSel();const ul=closestIn(curNode(),'ul');if(ul&&ul.classList.contains('todo')){document.execCommand('insertUnorderedList');}else{if(!ul)document.execCommand('insertUnorderedList');const u=closestIn(curNode(),'ul');if(u)u.classList.add('todo')}changed();updateState()}
+function indent(dir){const n=curNode();if(closestIn(n,'li')){exec(dir>0?'indent':'outdent');return}
+  selBlocks().forEach(b=>{const v=Math.max(0,(parseFloat(b.style.paddingLeft)||0)/2+dir);b.style.paddingLeft=v?(v*2)+'em':'';});changed()}
+function lineHeight(v){selBlocks().forEach(b=>b.style.lineHeight=v||'');changed()}
+function insertHTML(h){ensureSel();document.execCommand('insertHTML',false,h);changed()}
+/* 區塊（圖片、表格、分隔線）插在目前這一段的後面，不會黏進文字裡 */
+function insertBlocks(h,inlineFallback){ensureSel();const n=curNode();
+  if(closestIn(n,'td,th,li')){insertHTML(inlineFallback!=null?inlineFallback:h);return}
+  let blk=n;while(blk&&blk.parentNode!==ed)blk=blk.parentNode;
+  const tpl=document.createElement('template');tpl.innerHTML=h;const nodes=[...tpl.content.childNodes];let tail=nodes[nodes.length-1];
+  if(!tail||tail.nodeName!=='P'||tail.textContent.trim()||tail.querySelector('img')){tail=document.createElement('p');tail.innerHTML='<br>';nodes.push(tail)}
+  if(!blk||blk===ed){nodes.forEach(x=>ed.appendChild(x))}
+  else{const empty=!blk.textContent.trim()&&!blk.querySelector('img,table,hr');const ref=blk.nextSibling;nodes.forEach(x=>ed.insertBefore(x,ref));if(empty&&blk.tagName==='P')blk.remove()}
+  const r=document.createRange();r.setStart(tail,0);r.collapse(true);const s=getSelection();s.removeAllRanges();s.addRange(r);savedRange=r.cloneRange();changed()}
+function fmtDate(d){return `${d.getFullYear()} 年 ${d.getMonth()+1} 月 ${d.getDate()} 日`}
+
+/* ---------- 工具列 ---------- */
+const FONTS=[['Noto Serif TC','思源宋體'],['Noto Sans TC','思源黑體'],['DFKai-SB, BiauKai, KaiTi, serif','標楷體'],['PMingLiU, MingLiU, serif','新細明體'],['Times New Roman, serif','Times New Roman'],['Arial, sans-serif','Arial'],['Courier New, monospace','Courier New']];
+const PTS=[9,10,10.5,11,12,14,16,18,20,24,28,36,48];
+const COLORS=['#1f2228','#5a6478','#c0392b','#d35400','#b8892b','#2c7a4b','#16808f','#2f4a7a','#6c3fa0','#ffffff'];
+const HLS=['#fff0a8','#ffd6a5','#c7f0d0','#cfe6ff','#f6cfe6','transparent'];
+const TABS=[['home','常用'],['ins','插入'],['para','段落'],['page','頁面'],['view','檢視'],['tbl','表格']];
+let tab='home';
+const T={
+  home:[
+    {id:'font',cls:'sel',label:()=>curFontLabel(),pop:popFont},
+    {id:'size',cls:'sel',label:()=>curSizeLabel(),pop:popSize},
+    {id:'b',html:'<b>B</b>',cmd:'bold',st:'bold',k:'粗體'},
+    {id:'i',html:'<i style="font-family:serif">I</i>',cmd:'italic',st:'italic',k:'斜體'},
+    {id:'u',html:'<u>U</u>',cmd:'underline',st:'underline',k:'底線'},
+    {id:'s',html:'<s>S</s>',cmd:'strikeThrough',st:'strikeThrough',k:'刪除線'},
+    {id:'color',html:'<span class="ca">A</span>',pop:popColor,k:'文字顏色'},
+    {id:'hl',html:'<span class="hl">筆</span>',pop:popHL,k:'螢光筆'},
+    {id:'sup',html:'X<sup style="font-size:10px">2</sup>',cmd:'superscript',st:'superscript',k:'上標'},
+    {id:'sub',html:'X<sub style="font-size:10px">2</sub>',cmd:'subscript',st:'subscript',k:'下標'},
+    {id:'clr',cls:'txt',html:'清除格式',fn:()=>exec('removeFormat')},
+  ],
+  ins:[
+    {id:'paste',cls:'txt',html:'貼上',fn:pasteHint},
+    {id:'photo',cls:'txt',html:'相簿',fn:()=>$('#fImg').click()},
+    {id:'cam',cls:'txt',html:'拍照',fn:()=>$('#fCam').click()},
+    {id:'table',cls:'txt',html:'表格',fn:sheetTable},
+    {id:'link',cls:'txt',html:'連結',fn:sheetLink},
+    {id:'date',cls:'txt',html:'日期',fn:()=>insertHTML(esc(fmtDate(new Date())))},
+    {id:'pb',cls:'txt',html:'分頁',fn:()=>insertBlocks('<hr class="pb">')},
+    {id:'sign',cls:'txt',html:'簽名',fn:sheetSign},
+    {id:'grid',cls:'txt',html:'全部…',fn:sheetInsert},
+  ],
+  para:[
+    {id:'style',cls:'sel',label:()=>curStyleLabel(),pop:popStyle},
+    {id:'al',html:svg('<path d="M4 6h16M4 10h10M4 14h16M4 18h10"/>'),cmd:'justifyLeft',st:'justifyLeft',k:'靠左'},
+    {id:'ac',html:svg('<path d="M4 6h16M7 10h10M4 14h16M7 18h10"/>'),cmd:'justifyCenter',st:'justifyCenter',k:'置中'},
+    {id:'ar',html:svg('<path d="M4 6h16M10 10h10M4 14h16M10 18h10"/>'),cmd:'justifyRight',st:'justifyRight',k:'靠右'},
+    {id:'aj',html:svg('<path d="M4 6h16M4 10h16M4 14h16M4 18h16"/>'),cmd:'justifyFull',st:'justifyFull',k:'左右對齊'},
+    {id:'ul',html:svg('<circle cx="5" cy="7" r="1"/><circle cx="5" cy="12" r="1"/><circle cx="5" cy="17" r="1"/><path d="M9 7h11M9 12h11M9 17h11"/>'),cmd:'insertUnorderedList',st:'ul',k:'項目符號'},
+    {id:'ol',html:svg('<path d="M4 6h1v4M4 10h2M4 14h2l-2 3h2M9 7h11M9 12h11M9 17h11"/>'),cmd:'insertOrderedList',st:'insertOrderedList',k:'編號'},
+    {id:'todo',html:svg('<rect x="3" y="5" width="5" height="5" rx="1"/><path d="m3.8 16 1.4 1.4L8 14.6M11 7.5h9M11 16h9"/>'),fn:toggleTodo,st:'todo',k:'待辦清單'},
+    {id:'out',html:svg('<path d="M20 6H9M20 12h-8M20 18H9M7 9l-3 3 3 3"/>'),fn:()=>indent(-1),k:'減少縮排'},
+    {id:'in',html:svg('<path d="M20 6H9M20 12h-8M20 18H9M4 9l3 3-3 3"/>'),fn:()=>indent(1),k:'增加縮排'},
+    {id:'lh',cls:'txt',html:'行距',pop:popLH},
+    {id:'hr',cls:'txt',html:'分隔線',fn:()=>insertBlocks('<hr>')},
+  ],
+  page:[
+    {id:'psize',cls:'txt',label:()=>'紙張 '+cur.settings.size,pop:popPaper},
+    {id:'orient',cls:'txt',label:()=>cur.settings.orient==='l'?'橫式':'直式',pop:popOrient},
+    {id:'margin',cls:'txt',label:()=>'邊界 '+({narrow:'窄',normal:'標準',wide:'寬'}[cur.settings.margin]),pop:popMargin},
+    {id:'header',cls:'txt',html:'頁首',fn:()=>sheetHF('header')},
+    {id:'footer',cls:'txt',html:'頁尾',fn:()=>sheetHF('footer')},
+    {id:'pnum',cls:'txt',label:()=>'頁碼 '+(cur.settings.pageNum?'開':'關'),st:'pnum',fn:()=>{cur.settings.pageNum=!cur.settings.pageNum;layoutChanged()}},
+  ],
+  view:[
+    {id:'fit',cls:'txt',html:'符合寬度',fn:fit},
+    {id:'z100',cls:'txt',html:'實際大小',fn:()=>setZoom(1)},
+    {id:'find',cls:'txt',html:'尋找與取代',fn:openFind},
+    {id:'wc',cls:'txt',html:'字數統計',fn:wordDetail},
+    {id:'dark',cls:'txt',label:()=>'深色模式 '+(isDark()?'開':'關'),fn:toggleTheme},
+  ],
+  tbl:[
+    {id:'ra',cls:'txt',html:'上方插入列',fn:()=>tblOp('rowAbove')},
+    {id:'rb',cls:'txt',html:'下方插入列',fn:()=>tblOp('rowBelow')},
+    {id:'cl',cls:'txt',html:'左方插入欄',fn:()=>tblOp('colLeft')},
+    {id:'cr',cls:'txt',html:'右方插入欄',fn:()=>tblOp('colRight')},
+    {id:'dr',cls:'txt',html:'刪除列',fn:()=>tblOp('delRow')},
+    {id:'dc',cls:'txt',html:'刪除欄',fn:()=>tblOp('delCol')},
+    {id:'dt',cls:'txt',html:'刪除表格',pop:popDelTable},
+  ]
+};
+let inTable=false;
+function renderTabs(){$('#tabs').innerHTML=TABS.filter(([k])=>k!=='tbl'||inTable).map(([k,n])=>`<button class="tab nf${k===tab?' on':''}${k==='tbl'?' ctx':''}" data-tab="${k}">${n}</button>`).join('')}
+function renderTools(){$('#tools').innerHTML=T[tab].map(d=>`<button class="t nf${d.cls?' '+d.cls:''}" data-id="${d.id}"${d.k?` aria-label="${d.k}" title="${d.k}"`:''}>${d.label?esc(d.label()):d.html}</button>`).join('');updateState()}
+$('#tabs').addEventListener('click',e=>{const b=e.target.closest('[data-tab]');if(!b)return;tab=b.dataset.tab;closePop();renderTabs();renderTools();$('#tools').scrollLeft=0;if(tab==='ins')sheetInsert()});
+$('#tools').addEventListener('click',e=>{const b=e.target.closest('[data-id]');if(!b)return;const d=T[tab].find(x=>x.id===b.dataset.id);if(!d)return;
+  if(d.pop){if(!$('#pop').hidden&&$('#pop').dataset.k===d.id){closePop();return}openPop(d.id,d.pop)}else{closePop();if(d.cmd)exec(d.cmd);else d.fn()}});
+
+let stRaf=0;
+function updateState(){if(stRaf)return;stRaf=requestAnimationFrame(()=>{stRaf=0;
+  const n=curNode();const qs=c=>{try{return document.queryCommandState(c)}catch(e){return false}};
+  for(const b of $('#tools').querySelectorAll('[data-id]')){const d=T[tab].find(x=>x.id===b.dataset.id);if(!d)continue;
+    if(d.st){let on=false;if(d.st==='todo')on=!!(n&&closestIn(n,'ul.todo'));else if(d.st==='ul')on=!!(n&&closestIn(n,'ul'))&&!closestIn(n,'ul.todo');else if(d.st==='pnum')on=cur.settings.pageNum;else on=inEd(n)&&qs(d.st);b.classList.toggle('on',on)}
+    if(d.label)b.textContent=d.label();}
+  const t=!!(n&&closestIn(n,'td,th'));if(t!==inTable){inTable=t;if(!t&&tab==='tbl'){tab='home';renderTools()}renderTabs()}
+})}
+function curEl(){let n=curNode();if(n&&n.nodeType===3)n=n.parentNode;return inEd(n)?n:null}
+function curFontLabel(){const e=curEl();if(!e)return'思源宋體';const f=getComputedStyle(e).fontFamily.replace(/"/g,'');const hit=FONTS.find(([v])=>f.toLowerCase().startsWith(v.split(',')[0].toLowerCase()));return hit?hit[1]:f.split(',')[0]}
+function curSizeLabel(){const e=curEl();const px=e?parseFloat(getComputedStyle(e).fontSize):16;const pt=Math.round(px*.75*2)/2;return pt+''}
+function curStyleLabel(){const e=curEl();const b=e&&closestIn(e,'h1,h2,h3,blockquote');return b?({H1:'標題 1',H2:'標題 2',H3:'標題 3',BLOCKQUOTE:'引用'}[b.tagName]):'內文'}
+
+/* ---------- 彈出選項 ---------- */
+function openPop(k,build){const p=$('#pop');p.dataset.k=k;p.innerHTML='';build(p);p.hidden=false;const tr=$('#tabs').getBoundingClientRect(),ar=app.getBoundingClientRect();p.style.bottom=(ar.bottom-tr.top)+'px'}
+function closePop(){$('#pop').hidden=true}
+function opt(p,label,on,fn,style){const b=document.createElement('button');b.className='o nf'+(on?' on':'');b.innerHTML=label;if(style)b.setAttribute('style',style);b.onclick=()=>{fn();closePop()};p.appendChild(b);return b}
+function lbl(p,t){const d=document.createElement('div');d.className='lbl';d.textContent=t;p.appendChild(d)}
+function popFont(p){lbl(p,'字型');const c=curFontLabel();FONTS.forEach(([v,n])=>opt(p,esc(n),n===c,()=>{exec('fontName',v);},`font-family:${v.includes(',')?v:'"'+v+'"'}`))}
+function popSize(p){lbl(p,'字級（pt）');const c=curSizeLabel();PTS.forEach(v=>opt(p,v+'',String(v)===c,()=>setFontSize(v),'min-width:48px'))}
+function swatches(p,list,fn){list.forEach(c=>{const b=document.createElement('button');b.className='sw nf';b.style.background=c==='transparent'?'repeating-linear-gradient(45deg,#fff 0 5px,#e5e7eb 5px 10px)':c;b.setAttribute('aria-label',c==='transparent'?'無':c);b.onclick=()=>{fn(c);closePop()};p.appendChild(b)})}
+function popColor(p){lbl(p,'文字顏色');swatches(p,COLORS,c=>exec('foreColor',c))}
+function popHL(p){lbl(p,'螢光筆（最後一個是取消）');swatches(p,HLS,c=>exec('hiliteColor',c))}
+function popStyle(p){lbl(p,'段落樣式');const c=curStyleLabel();[['p','內文','font-size:14px'],['h1','標題 1','font-size:20px;font-weight:700'],['h2','標題 2','font-size:17px;font-weight:700'],['h3','標題 3','font-size:15px;font-weight:700'],['blockquote','引用','font-style:italic']].forEach(([t,n,s])=>opt(p,n,n===c,()=>blockFormat(t),s))}
+function popLH(p){lbl(p,'行距');['1.0','1.15','1.5','1.7','2.0','2.5','3.0'].forEach(v=>opt(p,v+(v==='1.7'?'（預設）':''),false,()=>lineHeight(v==='1.7'?'':v)))}
+function popPaper(p){lbl(p,'紙張大小');['A4','Letter','A5'].forEach(v=>opt(p,v,cur.settings.size===v,()=>{cur.settings.size=v;layoutChanged()}))}
+function popOrient(p){lbl(p,'方向');[['p','直式'],['l','橫式']].forEach(([v,n])=>opt(p,n,cur.settings.orient===v,()=>{cur.settings.orient=v;layoutChanged()}))}
+function popMargin(p){lbl(p,'邊界');[['narrow','窄 1.27 公分'],['normal','標準 2.54 公分'],['wide','寬 3.81 公分']].forEach(([v,n])=>opt(p,n,cur.settings.margin===v,()=>{cur.settings.margin=v;layoutChanged()}))}
+function popDelTable(p){const m=document.createElement('div');m.className='msg';m.textContent='確定刪除整個表格？';p.appendChild(m);opt(p,'刪除',false,()=>tblOp('delTable'),'background:var(--danger);color:#fff');opt(p,'取消',false,()=>{})}
+function layoutChanged(){calcGeo();const wasFit=atFit;computeFit();if(wasFit)z=fitZ;paginate();renderTools();changed(true)}
+
+/* ---------- 底部面板 ---------- */
+let sheetClose=null;
+function openSheet(html,onClose){const s=$('#sheet');s.innerHTML='<div class="grab"></div>'+html;s.hidden=false;$('#dim').hidden=false;sheetClose=onClose||null;closePop();return s}
+function closeSheet(){$('#sheet').hidden=true;$('#dim').hidden=true;const f=sheetClose;sheetClose=null;if(f)f()}
+$('#dim').addEventListener('click',closeSheet);
+function sheetInsert(){
+  const items=[['paste','貼上',1],['photo','相簿'],['cam','拍照'],['table','表格'],['link','連結'],['date','日期'],['pb','分頁'],['sign','簽名',1]];
+  const s=openSheet(`<div class="grid">${items.map(([k,n,h])=>`<button class="cell nf${h?' hot':''}" data-k="${k}"><span class="ic">${svg(ICON[k])}</span>${n}</button>`).join('')}</div>`);
+  s.querySelector('.grid').onclick=e=>{const b=e.target.closest('[data-k]');if(!b)return;const k=b.dataset.k;closeSheet();T.ins.find(x=>x.id===k).fn()};
+}
+function pasteHint(){toast('長按紙面上要放的位置，選「貼上」。截圖、圖片、文字都可以。')}
+function sheetTable(){let r=3,c=3;const s=openSheet(`<h3>插入表格</h3>
+  <div class="stepper"><span>列數</span><button class="nf" data-d="r-">−</button><b id="sr">3</b><button class="nf" data-d="r+">＋</button></div>
+  <div class="stepper"><span>欄數</span><button class="nf" data-d="c-">−</button><b id="sc">3</b><button class="nf" data-d="c+">＋</button></div>
+  <div class="row"><button class="pill nf" data-x="no">取消</button><button class="pill pri nf" data-x="ok">插入</button></div>`);
+  s.onclick=e=>{const d=e.target.closest('[data-d]')?.dataset.d;if(d){if(d[0]==='r')r=clamp(r+(d[1]==='+'?1:-1),1,50);else c=clamp(c+(d[1]==='+'?1:-1),1,10);$('#sr').textContent=r;$('#sc').textContent=c;return}
+    const x=e.target.closest('[data-x]')?.dataset.x;if(x==='no')closeSheet();if(x==='ok'){closeSheet();let h='<table><tbody>';for(let i=0;i<r;i++){h+='<tr>';for(let j=0;j<c;j++)h+=i===0?'<th><br></th>':'<td><br></td>';h+='</tr>'}insertBlocks(h+'</tbody></table>')}}}
+function sheetLink(){saveSel();const a=closestIn(curNode(),'a');const r=savedRange;const hasText=r&&!r.collapsed;
+  const s=openSheet(`<h3>${a?'編輯連結':'插入連結'}</h3>
+  ${!a&&!hasText?'<div class="field"><label for="lT">顯示文字</label><input id="lT" autocomplete="off" enterkeyhint="next"></div>':''}
+  <div class="field"><label for="lU">網址</label><input id="lU" type="url" inputmode="url" autocomplete="off" placeholder="https://" enterkeyhint="done" value="${a?esc(a.getAttribute('href')||''):''}"><span class="em" id="lE" hidden>網址要以 http:// 或 https:// 開頭</span></div>
+  <div class="row">${a?'<button class="pill nf" data-x="rm">移除連結</button>':''}<button class="pill nf" data-x="no">取消</button><button class="pill pri nf" data-x="ok">確定</button></div>`);
+  const u=$('#lU');setTimeout(()=>($('#lT')||u).focus(),50);
+  const ok=()=>{let v=u.value.trim();if(v&&!/^[a-z]+:/i.test(v))v='https://'+v;if(!/^https?:\/\/\S+$/i.test(v)){u.classList.add('err');$('#lE').hidden=false;return}
+    closeSheet();if(a){a.setAttribute('href',v);changed();return}const t=$('#lT')?.value.trim();ensureSel();
+    if(hasText)document.execCommand('createLink',false,v);else document.execCommand('insertHTML',false,`<a href="${esc(v)}">${esc(t||v)}</a>&nbsp;`);changed()};
+  s.querySelectorAll('input').forEach(i=>i.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();if(i.id==='lT')u.focus();else ok()}}));
+  u.addEventListener('input',()=>{u.classList.remove('err');$('#lE').hidden=true});
+  s.onclick=e=>{const x=e.target.closest('[data-x]')?.dataset.x;if(x==='no')closeSheet();if(x==='ok')ok();if(x==='rm'){closeSheet();const t=document.createTextNode(a.textContent);a.replaceWith(t);changed()}}}
+function sheetHF(k){const n=k==='header'?'頁首':'頁尾';const s=openSheet(`<h3>${n}文字</h3><div class="field"><label for="hfI">每一頁${k==='header'?'上方':'下方'}都會顯示，留空就不顯示</label><input id="hfI" autocomplete="off" enterkeyhint="done" maxlength="80" value="${esc(cur.settings[k]||'')}"></div><div class="row"><button class="pill nf" data-x="no">取消</button><button class="pill pri nf" data-x="ok">確定</button></div>`);
+  const i=$('#hfI');setTimeout(()=>i.focus(),50);const ok=()=>{cur.settings[k]=i.value.trim();closeSheet();layoutChanged()};
+  i.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();ok()}});s.onclick=e=>{const x=e.target.closest('[data-x]')?.dataset.x;if(x==='no')closeSheet();if(x==='ok')ok()}}
+function sheetSign(){saveSel();const s=openSheet(`<h3>手寫簽名</h3><canvas id="sigpad"></canvas><div class="row"><button class="pill nf" data-x="clr">清除</button><button class="pill nf" data-x="no">取消</button><button class="pill pri nf" data-x="ok">插入</button></div>`);
+  const cv=$('#sigpad'),dpr=window.devicePixelRatio||1;const W=cv.clientWidth,H=cv.clientHeight;cv.width=W*dpr;cv.height=H*dpr;const g=cv.getContext('2d');g.scale(dpr,dpr);g.lineWidth=2.6;g.lineCap='round';g.lineJoin='round';g.strokeStyle='#14181f';
+  let drawing=false,inked=false,lx,ly;const pos=e=>{const r=cv.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]};
+  cv.onpointerdown=e=>{drawing=true;cv.setPointerCapture(e.pointerId);[lx,ly]=pos(e);g.beginPath();g.arc(lx,ly,1.2,0,7);g.fillStyle='#14181f';g.fill();inked=true};
+  cv.onpointermove=e=>{if(!drawing)return;const[x,y]=pos(e);g.beginPath();g.moveTo(lx,ly);g.lineTo(x,y);g.stroke();lx=x;ly=y};
+  cv.onpointerup=cv.onpointercancel=()=>drawing=false;
+  s.onclick=e=>{const x=e.target.closest('[data-x]')?.dataset.x;if(x==='clr'){g.clearRect(0,0,W,H);inked=false}if(x==='no')closeSheet();
+    if(x==='ok'){if(!inked){toast('還沒有簽名',true);return}const url=trimCanvas(cv);closeSheet();insertHTML(`<img src="${url}" style="width:200px" alt="簽名">`)}}}
+function trimCanvas(cv){const g=cv.getContext('2d');const{width:w,height:h}=cv;const d=g.getImageData(0,0,w,h).data;let x0=w,y0=h,x1=0,y1=0;
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(d[(y*w+x)*4+3]>0){if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y}
+  const p=8;x0=Math.max(0,x0-p);y0=Math.max(0,y0-p);x1=Math.min(w,x1+p);y1=Math.min(h,y1+p);const o=document.createElement('canvas');o.width=x1-x0;o.height=y1-y0;o.getContext('2d').drawImage(cv,x0,y0,o.width,o.height,0,0,o.width,o.height);return o.toDataURL('image/png')}
+
+/* ---------- 表格 ---------- */
+function tblOp(op){const n=curNode();const cell=closestIn(n,'td,th');if(!cell)return;const tr=cell.parentNode,table=closestIn(tr,'table');const ci=cell.cellIndex;
+  const blank=(tag)=>{const c=document.createElement(tag);c.innerHTML='<br>';return c};
+  if(op==='rowAbove'||op==='rowBelow'){const nr=document.createElement('tr');for(const c of tr.cells)nr.appendChild(blank('td'));tr.parentNode.insertBefore(nr,op==='rowAbove'?tr:tr.nextSibling)}
+  else if(op==='colLeft'||op==='colRight'){for(const r of table.rows){const ref=r.cells[ci];const c=blank(ref&&ref.tagName==='TH'?'th':'td');if(!ref)r.appendChild(c);else r.insertBefore(c,op==='colLeft'?ref:ref.nextSibling)}}
+  else if(op==='delRow'){if(table.rows.length<=1){table.remove()}else tr.remove()}
+  else if(op==='delCol'){if(tr.cells.length<=1)table.remove();else for(const r of [...table.rows])r.cells[ci]&&r.cells[ci].remove()}
+  else if(op==='delTable'){const p=document.createElement('p');p.innerHTML='<br>';table.replaceWith(p)}
+  changed();updateState()}
+let lastCell=null;
+function fmtCell(td){if(!td||!td.isConnected||td.tagName!=='TD')return;const t=td.textContent.replace(/ /g,' ').trim();const m=/^[-−]?(\d{1,3}(,\d{3})+|\d+)(\.\d+)?$/.test(t);
+  if(m){const v=parseFloat(t.replace(/,/g,'').replace('−','-'));const dec=(t.split('.')[1]||'').length;const s=v.toLocaleString('en-US',{minimumFractionDigits:dec,maximumFractionDigits:dec});if(td.textContent!==s)td.textContent=s;td.classList.add('num');td.classList.toggle('neg',v<0)}
+  else{td.classList.remove('num','neg')}if(!td.className)td.removeAttribute('class')}
+
+/* ---------- 圖片 ---------- */
+let selImg=null;
+function readFile(f){return new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result);r.onerror=()=>rej(r.error);r.readAsDataURL(f)})}
+function loadImg(src){return new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=src})}
+async function prepImage(file){
+  const url=await readFile(file);const img=await loadImg(url);let w=img.naturalWidth,h=img.naturalHeight;const max=1600;
+  let out=url;if(w>max||file.size>450000){const k=Math.min(1,max/w);const c=document.createElement('canvas');c.width=Math.round(w*k);c.height=Math.round(h*k);const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(img,0,0,c.width,c.height);out=c.toDataURL('image/jpeg',.86);w=c.width;h=c.height}
+  const cw=geo.W-2*geo.m;let dw=Math.min(cw,w);if(h/w*dw>geo.cH*.6)dw=Math.max(80,geo.cH*.6*w/h);
+  return `<p style="text-align:center"><img src="${out}" style="width:${Math.round(dw)}px"></p>`;
+}
+async function insertImages(files){files=[...files].filter(f=>f.type.startsWith('image/'));if(!files.length)return;busy('放入圖片…');
+  try{let h='',inl='';for(const f of files){const x=await prepImage(f);h+=x;inl+=x.replace(/^<p[^>]*>|<\/p>$/g,'')}insertBlocks(h,inl);toast(files.length>1?`已放入 ${files.length} 張圖片`:'已放入圖片')}catch(e){toast('這張圖片讀不出來，請換一張試試',true)}finally{busy()}}
+$('#fImg').onchange=e=>{insertImages(e.target.files);e.target.value=''};
+$('#fCam').onchange=e=>{insertImages(e.target.files);e.target.value=''};
+function selectImg(img){selImg=img;$('#imgUI').hidden=false;placeImgUI()}
+function deselectImg(){selImg=null;$('#imgUI').hidden=true;$('#imgUI').innerHTML=''}
+function placeImgUI(){const ui=$('#imgUI');if(!selImg||!selImg.isConnected){deselectImg();return}const r=selImg.getBoundingClientRect();
+  if(!ui.firstChild){ui.innerHTML=`<div class="box"></div>${['nw','ne','sw','se'].map(k=>`<span class="h" data-h="${k}"></span>`).join('')}<div class="menu"><span class="size"></span><button data-m="l" class="nf">靠左</button><button data-m="c" class="nf">置中</button><button data-m="r" class="nf">靠右</button><button data-m="rot" class="nf">旋轉</button><button data-m="del" class="nf">刪除</button></div>`;bindImgUI(ui)}
+  const b=ui.querySelector('.box');Object.assign(b.style,{left:r.left+'px',top:r.top+'px',width:r.width+'px',height:r.height+'px'});
+  const pts={nw:[r.left,r.top],ne:[r.right,r.top],sw:[r.left,r.bottom],se:[r.right,r.bottom]};ui.querySelectorAll('.h').forEach(h=>{const[x,y]=pts[h.dataset.h];h.style.left=x+'px';h.style.top=y+'px'});
+  const m=ui.querySelector('.menu');m.querySelector('.size').textContent=Math.round(selImg.offsetWidth)+' px';const mw=m.offsetWidth||300;
+  let mx=clamp(r.left+r.width/2-mw/2,8,window.innerWidth-mw-8);const dr=desk.getBoundingClientRect();let my=r.top-54;if(my<dr.top+4)my=Math.min(r.bottom+16,dr.bottom-50);m.style.left=mx+'px';m.style.top=my+'px'}
+function bindImgUI(ui){
+  ui.querySelector('.menu').onclick=async e=>{const k=e.target.closest('[data-m]')?.dataset.m;if(!k||!selImg)return;const p=closestIn(selImg,'p,div,td,th,li,h1,h2,h3')||selImg.parentNode;
+    if(k==='l'||k==='c'||k==='r'){if(p&&p!==ed)p.style.textAlign={l:'left',c:'center',r:'right'}[k];changed();placeImgUI()}
+    if(k==='rot'){const im=await loadImg(selImg.src);const c=document.createElement('canvas');c.width=im.naturalHeight;c.height=im.naturalWidth;const g=c.getContext('2d');g.translate(c.width/2,c.height/2);g.rotate(Math.PI/2);g.drawImage(im,-im.naturalWidth/2,-im.naturalHeight/2);
+      const png=/^data:image\/png/.test(selImg.src);const w=selImg.offsetWidth,h=selImg.offsetHeight;const cw=geo.W-2*geo.m;selImg.src=c.toDataURL(png?'image/png':'image/jpeg',.9);selImg.style.width=Math.round(Math.min(cw,h*(w?1:1)))+'px';selImg.onload=()=>{changed();placeImgUI()}}
+    if(k==='del'){const img=selImg;deselectImg();const par=img.parentNode;img.remove();if(par&&par!==ed&&!par.textContent.trim()&&!par.querySelector('img,table,hr'))par.innerHTML='<br>';changed()}};
+  ui.querySelectorAll('.h').forEach(h=>{h.onpointerdown=e=>{e.preventDefault();e.stopPropagation();h.setPointerCapture(e.pointerId);const sx=e.clientX,w0=selImg.offsetWidth,dir=h.dataset.h.includes('e')?1:-1;const cw=geo.W-2*geo.m;
+    h.onpointermove=ev=>{const nw=clamp(w0+dir*(ev.clientX-sx)/z,30,cw);selImg.style.width=Math.round(nw)+'px';placeImgUI()};
+    h.onpointerup=h.onpointercancel=()=>{h.onpointermove=null;changed();schedulePaginate()}}});
+}
+ed.addEventListener('click',e=>{
+  if(e.target.tagName==='IMG'){selectImg(e.target);return}deselectImg();
+  const li=e.target.closest&&e.target.closest('ul.todo>li');if(li){const r=li.getBoundingClientRect();if(e.clientX-r.left<22*z+4){li.classList.toggle('ok');changed()}}
+});
+
+/* ---------- 貼上 ---------- */
+const OK_TAGS=new Set(['P','BR','B','STRONG','I','EM','U','S','STRIKE','DEL','SUP','SUB','H1','H2','H3','UL','OL','LI','TABLE','THEAD','TBODY','TR','TD','TH','A','SPAN','BLOCKQUOTE','IMG','MARK','HR']);
+const MAP_TAGS={DIV:'P',H4:'H3',H5:'H3',H6:'H3',SECTION:'P',ARTICLE:'P',PRE:'P',TFOOT:'TBODY',FONT:'SPAN',INS:'U'};
+function sanitize(html,keepStyle){
+  const tpl=document.createElement('template');tpl.innerHTML=html;
+  const walk=(src,dst)=>{for(const n of [...src.childNodes]){
+    if(n.nodeType===3){dst.appendChild(document.createTextNode(n.nodeValue.replace(/[\r\n\t]+/g,' ')));continue}
+    if(n.nodeType!==1)continue;let tag=n.tagName;if(/^(SCRIPT|STYLE|META|LINK|TITLE|NOSCRIPT|IFRAME|OBJECT|SVG|BUTTON|INPUT|SELECT|TEXTAREA|HEAD)$/.test(tag))continue;
+    tag=MAP_TAGS[tag]||tag;if(!OK_TAGS.has(tag)){walk(n,dst);continue}
+    if(tag==='IMG'){const s=n.getAttribute('src')||'';if(/^data:image\//.test(s)){const i=document.createElement('img');i.src=s;const w=parseInt(n.getAttribute('width')||n.style.width);if(w)i.style.width=Math.min(w,geo.W-2*geo.m)+'px';dst.appendChild(i)}continue}
+    const e=document.createElement(tag);
+    if(tag==='A'){const h=n.getAttribute('href')||'';if(/^https?:/i.test(h))e.setAttribute('href',h);else{walk(n,dst);continue}}
+    if(tag==='TD'||tag==='TH'){['colspan','rowspan'].forEach(a=>{if(n.getAttribute(a))e.setAttribute(a,n.getAttribute(a))})}
+    const st=n.style;if(st){const fw=st.fontWeight;if(fw==='bold'||+fw>=600)e.style.fontWeight='bold';if(st.fontStyle==='italic')e.style.fontStyle='italic';const td=st.textDecorationLine||st.textDecoration||'';if(/underline|line-through/.test(td))e.style.textDecoration=td.match(/underline|line-through/g).join(' ');
+      if(st.textAlign&&/^(center|right|justify)$/.test(st.textAlign))e.style.textAlign=st.textAlign;
+      if(keepStyle){if(st.color)e.style.color=st.color;if(st.backgroundColor)e.style.backgroundColor=st.backgroundColor;if(st.fontSize)e.style.fontSize=st.fontSize}}
+    if(n.classList&&n.classList.contains('pb')&&tag==='HR')e.className='pb';
+    if(tag==='UL'&&n.classList.contains('todo'))e.className='todo';if(tag==='LI'&&n.classList.contains('ok'))e.className='ok';
+    if(tag==='SPAN'&&!e.getAttribute('style')){walk(n,dst);continue}
+    walk(n,e);dst.appendChild(e)}};
+  const out=document.createElement('div');walk(tpl.content,out);return out.innerHTML;
+}
+function textToHTML(t){return t.replace(/\r\n?/g,'\n').split(/\n/).map(l=>`<p>${l.trim()?esc(l):'<br>'}</p>`).join('')}
+ed.addEventListener('paste',e=>{
+  const cd=e.clipboardData;if(!cd)return;const files=[...(cd.files||[])].filter(f=>f.type.startsWith('image/'));
+  const html=cd.getData('text/html'),text=cd.getData('text/plain');
+  if(files.length&&(!html||!/<(p|div|span|table|li|h\d)\b/i.test(html.replace(/<img[^>]*>/gi,''))||!text.trim())){e.preventDefault();insertImages(files);return}
+  if(html){e.preventDefault();const clean=sanitize(html,false);insertHTML(clean||textToHTML(text));if(/<img[^>]+src=["']?(https?:|blob:)/i.test(html))toast('網頁上的圖片無法直接貼上，請改用截圖');return}
+  if(text){e.preventDefault();insertHTML(text.includes('\n')?textToHTML(text):esc(text))}
+});
+ed.addEventListener('drop',e=>{const f=e.dataTransfer&&[...e.dataTransfer.files].filter(f=>f.type.startsWith('image/'));if(f&&f.length){e.preventDefault();insertImages(f)}});
+
+/* ---------- 復原／重做 ---------- */
+let hist=[],hi=-1,histT;
+function caretOffset(){const s=getSelection();if(!s.rangeCount||!inEd(s.anchorNode))return null;const r=document.createRange();r.selectNodeContents(ed);r.setEnd(s.anchorNode,s.anchorOffset);return r.toString().length}
+function setCaret(off){if(off==null)return;const w=document.createTreeWalker(ed,NodeFilter.SHOW_TEXT);let n,acc=0;while((n=w.nextNode())){if(acc+n.length>=off){const r=document.createRange();r.setStart(n,off-acc);r.collapse(true);const s=getSelection();s.removeAllRanges();s.addRange(r);return}acc+=n.length}}
+function pushHist(){const h=cleanHTML();if(hist[hi]&&hist[hi].h===h)return;hist=hist.slice(0,hi+1);hist.push({h,c:caretOffset()});if(hist.length>120)hist.shift();hi=hist.length-1;updUndo()}
+function resetHist(){hist=[{h:cleanHTML(),c:null}];hi=0;updUndo()}
+function updUndo(){$('#bUndo').disabled=hi<=0;$('#bRedo').disabled=hi>=hist.length-1}
+function goHist(d){clearTimeout(histT);pushHist();const ni=hi+d;if(ni<0||ni>=hist.length)return;hi=ni;ed.innerHTML=hist[hi].h;deselectImg();paginate();setCaret(hist[hi].c);updUndo();saveSoon()}
+$('#bUndo').onclick=()=>goHist(-1);$('#bRedo').onclick=()=>goHist(1);
+ed.addEventListener('beforeinput',e=>{if(e.inputType==='historyUndo'){e.preventDefault();goHist(-1)}else if(e.inputType==='historyRedo'){e.preventDefault();goHist(1)}});
+document.addEventListener('keydown',e=>{const mod=e.ctrlKey||e.metaKey;
+  if(mod&&e.key.toLowerCase()==='z'&&!e.target.matches('input')){e.preventDefault();goHist(e.shiftKey?1:-1)}
+  else if(mod&&e.key.toLowerCase()==='y'&&!e.target.matches('input')){e.preventDefault();goHist(1)}
+  else if(mod&&e.key.toLowerCase()==='f'){e.preventDefault();openFind()}
+  else if(e.key==='Escape'){if(!$('#sheet').hidden)closeSheet();else if(!$('#pop').hidden)closePop();else if(drawerOpen)closeDrawer();else if(selImg)deselectImg()}
+  else if((e.key==='Delete'||e.key==='Backspace')&&selImg&&!e.target.matches('input')){e.preventDefault();$('#imgUI [data-m="del"]').click()}
+  else if(e.key==='Tab'&&e.target===ed){const c=closestIn(curNode(),'td,th');if(c){e.preventDefault();const cells=[...closestIn(c,'table').querySelectorAll('td,th')];const n=cells[cells.indexOf(c)+(e.shiftKey?-1:1)];if(n){const r=document.createRange();r.selectNodeContents(n);r.collapse(false);const s=getSelection();s.removeAllRanges();s.addRange(r)}}}
+});
+
+/* ---------- 變更→分頁→存檔 ---------- */
+let saveT;
+function changed(layoutOnly){schedulePaginate();clearTimeout(histT);histT=setTimeout(pushHist,450);saveSoon();if(selImg)requestAnimationFrame(placeImgUI)}
+function saveSoon(){setSaved('ing');clearTimeout(saveT);saveT=setTimeout(saveNow,700)}
+function cleanHTML(){const c=ed.cloneNode(true);c.querySelectorAll('[data-push]').forEach(e=>{e.style.marginTop='';e.removeAttribute('data-push');if(!e.getAttribute('style'))e.removeAttribute('style')});return c.innerHTML}
+async function saveNow(){if(!cur)return;clearTimeout(saveT);cur.html=cleanHTML();cur.updated=Date.now();cur.pages=pageCount;
+  try{await store.put(cur);setSaved(store.db?'ok':'mem')}catch(e){setSaved('err',e&&e.name==='QuotaExceededError'?'手機空間不足':'')}}
+function setSaved(s,why){const el=$('#saved');el.className='saved'+(s==='ing'?' ing':s==='err'||s==='mem'?' err':'');el.textContent=s==='ing'?'儲存中…':s==='ok'?'✓ 已存':s==='mem'?'未存到手機':'存檔失敗';if(s==='err')toast('存檔失敗'+(why?'：'+why:'')+'。請先匯出備份。',true)}
+ed.addEventListener('input',()=>{deselectImg();changed()});
+document.addEventListener('selectionchange',()=>{saveSel();updateState();const c=closestIn(curNode(),'td');if(lastCell&&c!==lastCell){const lc=lastCell;lastCell=null;fmtCell(lc);changed()}lastCell=c||null});
+ed.addEventListener('blur',()=>{if(lastCell){fmtCell(lastCell);lastCell=null;changed()}});
+window.addEventListener('pagehide',()=>{if(cur){cur.html=cleanHTML();store.put(cur).catch(()=>{})}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)saveNow()});
+
+/* ---------- 狀態列 ---------- */
+function countWords(){const t=ed.innerText||'';const cjk=(t.match(/[㐀-鿿豈-﫿぀-ヿ가-힯]/g)||[]).length;const en=(t.replace(/[㐀-鿿豈-﫿぀-ヿ가-힯]/g,' ').match(/[A-Za-z0-9]+(?:['’.\-][A-Za-z0-9]+)*/g)||[]).length;return{cjk,en,total:cjk+en,chars:t.replace(/\s/g,'').length,paras:[...ed.children].filter(c=>c.textContent.trim()).length}}
+let statT;function updateStat(){clearTimeout(statT);statT=setTimeout(()=>{const w=countWords();$('#stat').textContent=`字數 ${w.total.toLocaleString()} · 共 ${pageCount} 頁`},200)}
+function wordDetail(){const w=countWords();toast(`字數 ${w.total.toLocaleString()}（中文字 ${w.cjk.toLocaleString()}、英文單字 ${w.en.toLocaleString()}）\n字元（不含空白）${w.chars.toLocaleString()} · 段落 ${w.paras} · 頁數 ${pageCount}`);$('#toast').style.whiteSpace='pre-line'}
+function updateSub(){const s=cur.settings;$('#tSub').textContent=`${s.size} · ${s.orient==='l'?'橫式':'直式'} · 共 ${pageCount} 頁`}
+
+/* ---------- 尋找與取代 ---------- */
+let fm=[],fi=-1;const HL=typeof CSS!=='undefined'&&CSS.highlights&&typeof Highlight!=='undefined';
+function openFind(){$('#findbar').hidden=false;setTimeout(()=>$('#fQ').focus(),30);fitViewport()}
+function closeFind(){$('#findbar').hidden=true;fm=[];fi=-1;if(HL){CSS.highlights.delete('find');CSS.highlights.delete('findcur')}fitViewport()}
+function doFind(keep){const q=$('#fQ').value;fm=[];if(q){const lq=q.toLowerCase();const w=document.createTreeWalker(ed,NodeFilter.SHOW_TEXT);let n;while((n=w.nextNode())){const t=n.nodeValue.toLowerCase();let i=0;while((i=t.indexOf(lq,i))>=0){const r=document.createRange();r.setStart(n,i);r.setEnd(n,i+q.length);fm.push(r);i+=q.length}}}
+  fi=fm.length?clamp(keep?fi:0,0,fm.length-1):-1;showFind()}
+function showFind(){$('#fCnt').textContent=fm.length?`${fi+1}/${fm.length}`:'0/0';$('#fQ').classList.toggle('err',!!$('#fQ').value&&!fm.length);
+  if(HL){CSS.highlights.set('find',new Highlight(...fm));if(fi>=0)CSS.highlights.set('findcur',new Highlight(fm[fi]));else CSS.highlights.delete('findcur')}
+  if(fi>=0){const r=fm[fi].getBoundingClientRect(),d=desk.getBoundingClientRect();if(r.top<d.top+20||r.bottom>d.bottom-20)desk.scrollTop+=r.top-d.top-d.height/3;if(r.left<d.left||r.right>d.right)desk.scrollLeft+=r.left-d.left-d.width/3;
+    if(!HL){const s=getSelection();s.removeAllRanges();s.addRange(fm[fi])}}}
+$('#fQ').addEventListener('input',()=>doFind());
+$('#fQ').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();if(fm.length){fi=(fi+(e.shiftKey?-1:1)+fm.length)%fm.length;showFind()}}});
+$('#fR').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('#fRep').click()}});
+$('#fNext').onclick=()=>{if(fm.length){fi=(fi+1)%fm.length;showFind()}};
+$('#fPrev').onclick=()=>{if(fm.length){fi=(fi-1+fm.length)%fm.length;showFind()}};
+$('#fClose').onclick=closeFind;
+$('#fRep').onclick=()=>{if(fi<0)return;const r=fm[fi];r.deleteContents();r.insertNode(document.createTextNode($('#fR').value));ed.normalize();changed();doFind(true)};
+$('#fAll').onclick=()=>{if(!fm.length)return;const n=fm.length;for(let i=fm.length-1;i>=0;i--){fm[i].deleteContents();fm[i].insertNode(document.createTextNode($('#fR').value))}ed.normalize();changed();doFind();toast(`已取代 ${n} 處`)};
+
+/* ---------- 文件標題 ---------- */
+$('#titleBtn').onclick=()=>{const box=$('#titleBox');const old=cur.title;box.innerHTML=`<input id="tIn" maxlength="60" enterkeyhint="done" autocomplete="off">`;const i=$('#tIn');i.value=old;i.focus();i.select();
+  let done=false;const fin=(save)=>{if(done)return;const v=i.value.trim();if(save&&!v){i.classList.add('err');toast('檔名不能空白',true);i.focus();return}done=true;if(save&&v!==old){cur.title=v;saveNow();renderList()}restoreTitle()};
+  i.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();fin(true)}else if(e.key==='Escape'){fin(false)}});i.addEventListener('input',()=>i.classList.remove('err'));i.addEventListener('blur',()=>setTimeout(()=>{if(!done){if(i.value.trim())fin(true);else fin(false)}},120))};
+function restoreTitle(){const box=$('#titleBox');box.innerHTML='';box.appendChild(titleBtnEl);$('#tName').textContent=cur.title;updateSub()}
+const titleBtnEl=$('#titleBtn');
+
+/* ---------- 文件選單 ---------- */
+let drawerOpen=false,openActs=null;
+function openDrawer(){saveNow();drawerOpen=true;openActs=null;renderList();$('#drawer').classList.add('open');$('#drawerDim').hidden=false;closePop();deselectImg()}
+function closeDrawer(){drawerOpen=false;$('#drawer').classList.remove('open');$('#drawerDim').hidden=true}
+$('#bMenu').onclick=openDrawer;$('#drawerDim').onclick=closeDrawer;
+function ago(t){const d=Date.now()-t;if(d<60e3)return'剛剛';if(d<3600e3)return Math.floor(d/60e3)+' 分鐘前';const a=new Date(t),n=new Date();if(a.toDateString()===n.toDateString())return`今天 ${String(a.getHours()).padStart(2,'0')}:${String(a.getMinutes()).padStart(2,'0')}`;const y=new Date(n-864e5);if(a.toDateString()===y.toDateString())return'昨天';return`${a.getFullYear()!==n.getFullYear()?a.getFullYear()+'/':''}${a.getMonth()+1}/${a.getDate()}`}
+function renderList(){const q=$('#docSearch').value.trim().toLowerCase();const list=docs.slice().sort((a,b)=>b.updated-a.updated).filter(d=>!q||d.title.toLowerCase().includes(q)||(d.html||'').replace(/<[^>]+>/g,'').toLowerCase().includes(q));
+  $('#docCount').textContent=`共 ${docs.length} 份`;
+  if(!list.length){$('#docList').innerHTML=`<div class="empty">${q?'找不到符合「'+esc(q)+'」的文件。':'還沒有文件，按上面的「＋ 新文件」開始。'}</div>`;return}
+  $('#docList').innerHTML=list.map(d=>`<div class="doc${d.id===cur.id?' on':''}" data-id="${d.id}"><button class="open"><span class="thumb"><i></i><i></i><i></i><i></i></span><span class="nm"><b>${esc(d.title)}</b><small>${ago(d.updated)} · ${d.pages||1} 頁</small></span></button><button class="more" aria-label="更多">${svg('<circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/>')}</button></div>${openActs&&openActs.id===d.id?actsHTML(d):''}`).join('')}
+function actsHTML(d){if(openActs.mode==='del')return`<div class="docacts"><span class="q">確定刪除「${esc(d.title)}」？刪除後無法復原。</span><button class="pill danger" data-act="delok">刪除</button><button class="pill" data-act="cancel">取消</button></div>`;
+  if(openActs.mode==='ren')return`<div class="docacts"><input id="renIn" maxlength="60" value="${esc(d.title)}" enterkeyhint="done" autocomplete="off"><button class="pill pri" data-act="renok">確定</button><button class="pill" data-act="cancel">取消</button></div>`;
+  return`<div class="docacts"><button class="pill" data-act="ren">重新命名</button><button class="pill" data-act="dup">複製</button><button class="pill" data-act="del" style="color:var(--danger)">刪除</button></div>`}
+$('#docSearch').addEventListener('input',renderList);
+$('#docList').addEventListener('click',async e=>{const row=e.target.closest('.doc');const actsEl=e.target.closest('.docacts');
+  if(row&&e.target.closest('.open')){const d=docs.find(x=>x.id===row.dataset.id);if(d&&d.id!==cur.id){await saveNow();openDoc(d)}closeDrawer();return}
+  if(row&&e.target.closest('.more')){const id=row.dataset.id;openActs=openActs&&openActs.id===id?null:{id,mode:''};renderList();return}
+  if(actsEl){const a=e.target.closest('[data-act]')?.dataset.act;if(!a)return;const d=docs.find(x=>x.id===openActs.id);
+    if(a==='cancel'){openActs=null;renderList()}
+    if(a==='ren'){openActs.mode='ren';renderList();const i=$('#renIn');i.focus();i.select();i.addEventListener('keydown',ev=>{if(ev.key==='Enter'){ev.preventDefault();$('[data-act="renok"]').click()}});i.addEventListener('input',()=>i.classList.remove('err'))}
+    if(a==='renok'){const i=$('#renIn');const v=i.value.trim();if(!v){i.classList.add('err');return}d.title=v;d.updated=Date.now();await store.put(d);if(d.id===cur.id)$('#tName').textContent=v;openActs=null;renderList()}
+    if(a==='dup'){if(d.id===cur.id)await saveNow();const c={...JSON.parse(JSON.stringify(d)),id:uid(),title:d.title+'（副本）',updated:Date.now()};docs.push(c);await store.put(c);openActs=null;renderList();toast('已複製')}
+    if(a==='del'){openActs.mode='del';renderList()}
+    if(a==='delok'){await store.del(d.id);docs=docs.filter(x=>x!==d);openActs=null;if(d.id===cur.id){if(docs.length)openDoc(docs.slice().sort((a,b)=>b.updated-a.updated)[0]);else await newDoc()}renderList();toast('已刪除')}}});
+$('#bNew').onclick=async()=>{await saveNow();await newDoc();closeDrawer();setTimeout(()=>{ed.focus();placeCaretEnd()},300)};
+async function newDoc(title,html){const d={id:uid(),title:title||'未命名文件 '+(new Date().getMonth()+1)+'/'+new Date().getDate(),html:html||'<p><br></p>',settings:DEF_SET(),updated:Date.now(),pages:1};docs.push(d);await store.put(d).catch(()=>{});openDoc(d);return d}
+function openDoc(d){cur=d;if(!cur.settings)cur.settings=DEF_SET();ls.set('zhiyan.last',d.id);deselectImg();closeFind();ed.innerHTML=d.html||'<p><br></p>';ed.querySelectorAll('td').forEach(fmtCell);$('#tName').textContent=d.title;calcGeo();computeFit();z=fitZ;atFit=true;paginate();desk.scrollTop=0;desk.scrollLeft=0;resetHist();renderTools();setSaved(store.db?'ok':'mem');showPill();
+  ed.querySelectorAll('img').forEach(i=>{if(!i.complete)i.addEventListener('load',schedulePaginate,{once:true})})}
+
+/* ---------- 匯出 ---------- */
+const dlP=(window.claude&&typeof window.claude.use==='function')?window.claude.use('downloads').catch(()=>null):Promise.resolve(null);
+function safeName(s){return(s||'文件').replace(/[\\/:*?"<>|]+/g,'_').slice(0,60)}
+function anchorDl(name,blob){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},6000);toast('已下載：'+name)}
+function fmtSize(n){return n<1024*1024?Math.max(1,Math.round(n/1024))+' KB':(n/1048576).toFixed(1)+' MB'}
+async function saveFile(name,blob){const dl=await dlP;
+  if(dl){try{await dl.save({filename:name,data:blob});toast('已存到手機：'+name)}catch(e){toast(e&&e.code==='declined'?'已取消存檔':'存檔沒有成功，請再試一次',true)}return}
+  let file=null;try{file=new File([blob],name,{type:blob.type||'application/octet-stream'})}catch(e){}
+  const phone=/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+  if(file&&phone&&navigator.canShare&&navigator.canShare({files:[file]})){
+    const s=openSheet(`<h3>檔案準備好了</h3><p style="font-size:14px;color:var(--ink2);margin:0 0 14px;line-height:1.7">${esc(name)}（${fmtSize(blob.size)}）<br>按「儲存／分享」，再選「儲存到檔案」，也可以直接傳到 LINE 或 Email。</p><div class="row"><button class="pill nf" data-x="dl">直接下載</button><button class="pill pri nf" data-x="sh">儲存／分享</button></div>`);
+    s.onclick=async e=>{const x=e.target.closest('[data-x]')?.dataset.x;
+      if(x==='sh'){try{await navigator.share({files:[file],title:name});closeSheet();toast('完成')}catch(err){if(!err||err.name!=='AbortError')toast('分享沒有成功，請改按「直接下載」',true)}}
+      if(x==='dl'){closeSheet();anchorDl(name,blob)}};return}
+  anchorDl(name,blob)}
+$('#drawer .acts').addEventListener('click',async e=>{const a=e.target.closest('[data-a]')?.dataset.a;if(!a)return;
+  if(a==='theme'){toggleTheme();return}
+  if(a==='import'){$('#fDoc').click();return}if(a==='restore'){$('#fBak').click();return}
+  closeDrawer();await saveNow();
+  try{if(a==='pdf')await exportPDF();if(a==='docx')await exportDocx();if(a==='png')await exportPNG();if(a==='backup')await exportBackup()}catch(err){busy();toast((err&&err.message)||'匯出失敗',true)}});
+
+async function renderPageCanvases(scale,onProgress){
+  await loadScript(LIB.h2c);if(document.fonts)await document.fonts.ready;deselectImg();
+  const {W,H,P}=geo;const out=[];
+  for(let k=0;k<pageCount;k++){onProgress&&onProgress(k);
+    const wrap=document.createElement('div');wrap.id='shot';wrap.style.width=W+'px';wrap.style.height=H+'px';
+    const c=stage.cloneNode(true);c.removeAttribute('id');c.style.cssText=`position:absolute;left:0;top:${-k*P}px;width:${W}px;height:${stage.style.height};transform:none`;
+    const ce=c.querySelector('#ed');ce.removeAttribute('contenteditable');ce.querySelectorAll('hr.pb').forEach(h=>h.style.visibility='hidden');
+    c.querySelectorAll('.pg').forEach(p=>p.style.boxShadow='none');
+    wrap.appendChild(c);document.body.appendChild(wrap);
+    try{out.push(await window.html2canvas(wrap,{scale,backgroundColor:'#ffffff',logging:false,useCORS:false,width:W,height:H,windowWidth:Math.max(W,window.innerWidth)}))}finally{wrap.remove()}
+  }return out}
+async function exportPDF(){busy('準備 PDF…');await loadScript(LIB.pdf);const {W,H}=geo;
+  const cv=await renderPageCanvases(2,k=>busy(`產生 PDF… 第 ${k+1}／${pageCount} 頁`));
+  const {jsPDF}=window.jspdf;const doc=new jsPDF({orientation:W>H?'l':'p',unit:'px',format:[W,H],hotfixes:['px_scaling'],compress:true});
+  cv.forEach((c,i)=>{if(i)doc.addPage([W,H],W>H?'l':'p');doc.addImage(c.toDataURL('image/jpeg',.92),'JPEG',0,0,W,H)});
+  doc.setProperties({title:cur.title,author:'ArchieKUO',creator:'紙研 v'+VERSION});busy();await saveFile(safeName(cur.title)+'.pdf',doc.output('blob'))}
+async function exportPNG(){busy('準備圖片…');const {W,H}=geo;const n=pageCount,gap=24;const s=Math.min(2,Math.sqrt(15e6/(n*W*H+(n-1)*gap*W)));
+  const cv=await renderPageCanvases(s,k=>busy(`產生圖片… 第 ${k+1}／${n} 頁`));
+  const o=document.createElement('canvas');o.width=Math.round(W*s);o.height=Math.round((H*n+gap*(n-1))*s);const g=o.getContext('2d');g.fillStyle='#d9dde5';g.fillRect(0,0,o.width,o.height);cv.forEach((c,i)=>g.drawImage(c,0,Math.round(i*(H+gap)*s),o.width,Math.round(H*s)));
+  const blob=await new Promise(r=>o.toBlob(r,'image/png'));busy();await saveFile(safeName(cur.title)+'.png',blob)}
+async function exportBackup(){const blob=new Blob([JSON.stringify({app:'紙研',format:1,version:VERSION,author:'ArchieKUO',exported:new Date().toISOString(),docs},null,0)],{type:'application/json'});const d=new Date();await saveFile(`紙研備份-${d.getFullYear()}${String(d.getMonth()+1).padStart(2,'0')}${String(d.getDate()).padStart(2,'0')}.json`,blob)}
+
+/* Word 匯出 */
+function hex(c){if(!c)return null;if(c[0]==='#')return c.length===4?c.slice(1).split('').map(x=>x+x).join(''):c.slice(1,7);const m=c.match(/rgba?\(([^)]+)\)/);if(!m)return null;const p=m[1].split(',').map(s=>parseFloat(s));if(p.length>3&&p[3]===0)return null;return p.slice(0,3).map(v=>Math.round(v).toString(16).padStart(2,'0')).join('')}
+async function exportDocx(){busy('產生 Word 檔…');await loadScript(LIB.docx);const D=window.docx;const s=cur.settings;const [pw,ph]=SIZES[s.size]||SIZES.A4;const tw=px=>Math.round(px*15);const cw=geo.W-2*geo.m;
+  const live=ed;let numInst=0;
+  const fmtFrom=(el,f)=>{f={...f};const t=el.tagName,st=el.style;
+    if(t==='B'||t==='STRONG'||t==='TH')f.bold=true;if(t==='I'||t==='EM')f.italics=true;if(t==='U')f.underline=true;if(t==='S'||t==='STRIKE'||t==='DEL')f.strike=true;if(t==='SUP')f.sup=true;if(t==='SUB')f.sub=true;if(t==='MARK')f.hl='yellow';if(t==='A')f.link=true;
+    if(st){if(st.fontWeight==='bold'||+st.fontWeight>=600)f.bold=true;if(st.fontStyle==='italic')f.italics=true;const td=st.textDecorationLine||st.textDecoration||'';if(td.includes('underline'))f.underline=true;if(td.includes('line-through'))f.strike=true;
+      if(st.color)f.color=hex(st.color);if(st.backgroundColor){const b=hex(st.backgroundColor);f.bg=b}if(st.fontSize){const v=parseFloat(st.fontSize);if(v)f.size=st.fontSize.endsWith('px')?v*.75:v}if(st.fontFamily)f.font=st.fontFamily.split(',')[0].replace(/["']/g,'').trim();if(st.verticalAlign==='super')f.sup=true;if(st.verticalAlign==='sub')f.sub=true}
+    if(t==='FONT'){if(el.getAttribute('color'))f.color=hex(el.getAttribute('color'));if(el.getAttribute('face'))f.font=el.getAttribute('face')}
+    return f};
+  const runProps=f=>{const o={};if(f.bold)o.bold=true;if(f.italics)o.italics=true;if(f.underline)o.underline={};if(f.strike)o.strike=true;if(f.sup)o.superScript=true;if(f.sub)o.subScript=true;if(f.color)o.color=f.color;if(f.size)o.size=Math.round(f.size*2);if(f.font)o.font=f.font;if(f.hl)o.highlight=f.hl;if(f.bg)o.shading={type:D.ShadingType.CLEAR,fill:f.bg,color:'auto'};if(f.link){o.style='Hyperlink';o.color=o.color||'2F4A7A';o.underline={}}return o};
+  const b64=src=>{const s=atob(src.split(',')[1]);const u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return u};
+  const runs=(node,f,out)=>{for(const n of node.childNodes){
+    if(n.nodeType===3){const t=n.nodeValue.replace(/[\r\n\t]+/g,' ');if(t)out.push(new D.TextRun({text:t,...runProps(f)}));continue}
+    if(n.nodeType!==1)continue;const t=n.tagName;
+    if(t==='BR'){out.push(new D.TextRun({break:1}));continue}
+    if(t==='IMG'){if(/^data:image\//.test(n.src)){const w=Math.min(cw,n.offsetWidth||parseFloat(n.style.width)||n.naturalWidth||200);const h=n.naturalWidth?w*n.naturalHeight/n.naturalWidth:(n.offsetHeight||w);try{out.push(new D.ImageRun({data:b64(n.src),transformation:{width:Math.round(w),height:Math.round(h)}}))}catch(e){}}continue}
+    if(t==='A'&&n.getAttribute('href')){const sub=[];runs(n,fmtFrom(n,f),sub);out.push(new D.ExternalHyperlink({link:n.getAttribute('href'),children:sub.length?sub:[new D.TextRun({text:n.getAttribute('href'),style:'Hyperlink'})]}));continue}
+    if(t==='UL'||t==='OL'||t==='TABLE')continue;runs(n,fmtFrom(n,f),out)}};
+  const AL={left:D.AlignmentType.LEFT,center:D.AlignmentType.CENTER,right:D.AlignmentType.RIGHT,justify:D.AlignmentType.JUSTIFIED};
+  const pOpts=el=>{const o={};const cs=getComputedStyle(el);const ta=el.style.textAlign||(cs.textAlign==='start'?'':cs.textAlign);if(AL[ta])o.alignment=AL[ta];if(el.style.lineHeight)o.spacing={line:Math.round(240*parseFloat(el.style.lineHeight)),after:120};else o.spacing={after:120,line:Math.round(240*1.3)};
+    const pl=parseFloat(el.style.paddingLeft);if(pl)o.indent={left:Math.round(pl*240)};return o};
+  const para=(el,extra,f)=>{const r=[];runs(el,fmtFrom(el,f||{}),r);if(!r.length)r.push(new D.TextRun(''));return new D.Paragraph({children:r,...pOpts(el),...(extra||{})})};
+  const blocks=[];
+  const list=(el,lvl,todo)=>{const ol=el.tagName==='OL';const inst=ol?++numInst:0;const isTodo=todo||el.classList.contains('todo');
+    for(const li of el.children){if(li.tagName!=='LI')continue;const r=[];if(isTodo)r.push(new D.TextRun({text:li.classList.contains('ok')?'☑ ':'☐ '}));runs(li,{strike:isTodo&&li.classList.contains('ok')},r);if(!r.length)r.push(new D.TextRun(''));
+      const o={children:r,spacing:{after:60}};if(isTodo)o.indent={left:360*(lvl+1)};else if(ol)o.numbering={reference:'num',level:Math.min(lvl,3),instance:inst};else o.bullet={level:Math.min(lvl,3)};blocks.push(new D.Paragraph(o));
+      for(const sub of li.children)if(sub.tagName==='UL'||sub.tagName==='OL')list(sub,lvl+1,false)}};
+  const table=el=>{const rows=[...el.rows].map(tr=>new D.TableRow({children:[...tr.cells].map(td=>{const cellPs=[];const kids=[...td.children].filter(k=>/^(P|DIV|H1|H2|H3|BLOCKQUOTE)$/.test(k.tagName));
+      const ex=td.classList.contains('num')?{alignment:D.AlignmentType.RIGHT}:{};const fc=td.classList.contains('neg')?{color:'C0392B'}:{};
+      if(kids.length)kids.forEach(k=>cellPs.push(para(k,ex,fc)));else cellPs.push(para(td,ex,fc));
+      const o={children:cellPs,margins:{top:60,bottom:60,left:100,right:100}};if(td.tagName==='TH')o.shading={type:D.ShadingType.CLEAR,fill:'F1F3F7',color:'auto'};if(td.colSpan>1)o.columnSpan=td.colSpan;if(td.rowSpan>1)o.rowSpan=td.rowSpan;return new D.TableCell(o)})}));
+    blocks.push(new D.Table({rows,width:{size:100,type:D.WidthType.PERCENTAGE}}));blocks.push(new D.Paragraph({children:[]}))};
+  for(const el of live.children){const t=el.tagName;
+    if(t==='H1'||t==='H2'||t==='H3')blocks.push(para(el,{heading:D.HeadingLevel['HEADING_'+t[1]]}));
+    else if(t==='UL'||t==='OL')list(el,0,false);
+    else if(t==='TABLE')table(el);
+    else if(t==='HR')blocks.push(el.classList.contains('pb')?new D.Paragraph({children:[new D.PageBreak()]}):new D.Paragraph({children:[],border:{bottom:{style:D.BorderStyle.SINGLE,size:6,color:'999999',space:1}}}));
+    else if(t==='BLOCKQUOTE')blocks.push(para(el,{indent:{left:540},border:{left:{style:D.BorderStyle.SINGLE,size:18,color:'B8892B',space:10}}},{italics:false,color:'4A5060'}));
+    else blocks.push(para(el));
+  }
+  const hdr=s.header?{default:new D.Header({children:[new D.Paragraph({alignment:D.AlignmentType.CENTER,children:[new D.TextRun({text:s.header,color:'888888',size:18})]})]})}:undefined;
+  const fr=[];if(s.footer)fr.push(new D.TextRun({text:s.footer+(s.pageNum?'　':''),color:'888888',size:18}));if(s.pageNum)fr.push(new D.TextRun({children:['第 ',D.PageNumber.CURRENT,' 頁／共 ',D.PageNumber.TOTAL_PAGES,' 頁'],color:'888888',size:18}));
+  const ftr=fr.length?{default:new D.Footer({children:[new D.Paragraph({alignment:D.AlignmentType.CENTER,children:fr})]})}:undefined;
+  const lv=[0,1,2,3].map(l=>({level:l,format:D.LevelFormat.DECIMAL,text:`%${l+1}.`,alignment:D.AlignmentType.START,style:{paragraph:{indent:{left:420*(l+1),hanging:300}}}}));
+  const doc=new D.Document({creator:'ArchieKUO',title:cur.title,description:'紙研 v'+VERSION,numbering:{config:[{reference:'num',levels:lv}]},
+    styles:{default:{document:{run:{font:{ascii:'Times New Roman',eastAsia:'新細明體',hAnsi:'Times New Roman'},size:24}}}},
+    sections:[{properties:{page:{size:{width:tw(pw),height:tw(ph),orientation:s.orient==='l'?D.PageOrientation.LANDSCAPE:D.PageOrientation.PORTRAIT},margin:{top:tw(geo.m),bottom:tw(geo.m),left:tw(geo.m),right:tw(geo.m),header:tw(Math.max(24,geo.m/2-8)),footer:tw(Math.max(24,geo.m/2-8))}}},headers:hdr,footers:ftr,children:blocks}]});
+  const blob=await D.Packer.toBlob(doc);busy();await saveFile(safeName(cur.title)+'.docx',blob)}
+
+/* ---------- 匯入 ---------- */
+$('#fDoc').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;closeDrawer();const name=f.name.replace(/\.[^.]+$/,'');
+  try{if(/\.docx$/i.test(f.name)){busy('讀取 Word 檔…');await loadScript(LIB.mammoth);const buf=await f.arrayBuffer();const r=await window.mammoth.convertToHtml({arrayBuffer:buf});await saveNow();await newDoc(name,sanitize(r.value,true)||'<p><br></p>');busy();toast('已匯入「'+name+'」')}
+    else if(/\.(txt|md)$/i.test(f.name)||f.type.startsWith('text/')){const t=await f.text();await saveNow();await newDoc(name,textToHTML(t));toast('已匯入「'+name+'」')}
+    else toast('只能匯入 .docx 或 .txt 檔',true)}catch(err){busy();toast('這個檔案讀不出來：'+((err&&err.message)||'格式不支援'),true)}};
+$('#fBak').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
+  try{const j=JSON.parse(await f.text());if(!j||!Array.isArray(j.docs))throw new Error('不是紙研的備份檔');let n=0,skip=0;
+    for(const d of j.docs){if(!d||typeof d.html!=='string'||typeof d.title!=='string')continue;const ex=docs.find(x=>x.id===d.id);if(ex&&ex.updated===d.updated&&ex.html===d.html){skip++;continue}
+      const nd={id:ex?uid():(d.id||uid()),title:ex?d.title+'（匯入）':d.title,html:sanitize(d.html,true),settings:{...DEF_SET(),...(d.settings||{})},updated:d.updated||Date.now(),pages:d.pages||1};docs.push(nd);await store.put(nd);n++}
+    renderList();toast(`已匯入 ${n} 份文件`+(skip?`，${skip} 份已存在所以略過`:''))}catch(err){toast('備份匯入失敗：'+((err&&err.message)||'檔案格式不對'),true)}};
+
+/* ---------- 深色模式 ---------- */
+function isDark(){const t=document.documentElement.dataset.theme;return t?t==='dark':matchMedia('(prefers-color-scheme: dark)').matches}
+function toggleTheme(){const nt=isDark()?'light':'dark';document.documentElement.dataset.theme=nt;ls.set('zhiyan.theme',nt);themeLbl();renderTools()}
+function themeLbl(){$('#themeLbl').textContent='深色模式：'+(isDark()?'開':'關')}
+const th=ls.get('zhiyan.theme');if(th)document.documentElement.dataset.theme=th;
+
+/* ---------- 範例文件 ---------- */
+const SAMPLE=`<h1>歡迎使用紙研</h1>
+<p style="color:#5a6478">這是一份範例文件，可以直接修改或刪除。所有文件都自動存在這支手機裡。</p>
+<h2>怎麼放截圖和文字</h2>
+<ul><li>在紙面上<b>長按</b>要放的位置，選「貼上」。截圖、相片、網頁或 LINE 的文字都可以。</li><li>也可以從「插入」選<b>相簿</b>或<b>拍照</b>。</li><li>點一下圖片，用四個角的圓點拖曳縮放，上方可以靠左、置中、靠右、旋轉或刪除。</li></ul>
+<h2>手指縮放</h2>
+<p>兩指張開放大、捏合縮小。點兩下紙張外的灰色區域，或點右上角的比例，就回到符合寬度。</p>
+<h2>待辦範例</h2>
+<ul class="todo"><li class="ok">建立第一份文件</li><li>貼上一張截圖試試看</li><li>從 ☰ 選單匯出 PDF</li></ul>
+<h2>表格範例</h2>
+<table><tbody><tr><th>項目</th><th>預算</th><th>實際</th><th>差額</th></tr><tr><td>印刷</td><td class="num">12,000</td><td class="num">13,450</td><td class="num neg">-1,450</td></tr><tr><td>運費</td><td class="num">3,500</td><td class="num">2,980</td><td class="num">520</td></tr></tbody></table>
+<p></p>
+<blockquote>小提醒：清除瀏覽器資料會讓文件不見。重要文件請從 ☰ 選單「備份匯出」存一份。</blockquote>
+<p><br></p>`;
+
+/* ---------- 啟動 ---------- */
+async function boot(){
+  try{document.execCommand('defaultParagraphSeparator',false,'p')}catch(e){}
+  renderTabs();themeLbl();await store.open();
+  try{docs=await store.all()}catch(e){docs=[]}
+  if(!store.db)toast('這個瀏覽器不能存檔（可能是無痕模式），關掉就會不見，請記得匯出。',true);
+  if(!docs.length){const d={id:uid(),title:'歡迎使用紙研',html:SAMPLE,settings:DEF_SET(),updated:Date.now(),pages:1};docs.push(d);await store.put(d).catch(()=>{})}
+  const last=ls.get('zhiyan.last');openDoc(docs.find(d=>d.id===last)||docs.slice().sort((a,b)=>b.updated-a.updated)[0]);
+  fitViewport();
+  if(document.fonts)document.fonts.ready.then(()=>schedulePaginate());
+  if(window.ResizeObserver)new ResizeObserver(()=>{const wf=atFit;computeFit();if(wf){z=fitZ;atFit=true}updateSizer()}).observe(desk);
+}
+boot();
+if('serviceWorker' in navigator&&location.protocol==='https:'){window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}))}
+if(navigator.storage&&navigator.storage.persist){navigator.storage.persisted().then(p=>{if(!p)navigator.storage.persist().catch(()=>{})}).catch(()=>{})}
+})();
+</script>
+</body>
+</html>
