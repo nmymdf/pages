@@ -5,6 +5,17 @@ import android.app.Activity;
 import android.content.ClipData;
 import android.content.ContentValues;
 import android.content.Intent;
+import android.content.res.Configuration;
+import android.database.Cursor;
+import android.provider.OpenableColumns;
+import android.view.View;
+import android.view.Window;
+import android.view.WindowInsetsController;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.util.ArrayList;
+import org.json.JSONArray;
+import org.json.JSONObject;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -21,7 +32,9 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 
 import androidx.core.content.FileProvider;
+import androidx.webkit.WebSettingsCompat;
 import androidx.webkit.WebViewAssetLoader;
+import androidx.webkit.WebViewFeature;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -35,6 +48,8 @@ public class MainActivity extends Activity {
     private WebView web;
     private ValueCallback<Uri[]> fileCb;
     private Uri camUri;
+    private String pending = null;
+    private static final int MAX_BYTES = 40 * 1024 * 1024;
 
     @Override
     protected void onCreate(Bundle saved) {
@@ -52,6 +67,9 @@ public class MainActivity extends Activity {
         s.setAllowFileAccess(false);
         s.setAllowContentAccess(true);
         s.setTextZoom(100);
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING))
+            WebSettingsCompat.setAlgorithmicDarkeningAllowed(s, false);
+        applyBars(isNight());
 
         final WebViewAssetLoader loader = new WebViewAssetLoader.Builder()
                 .addPathHandler("/assets/", new WebViewAssetLoader.AssetsPathHandler(this))
@@ -107,8 +125,105 @@ public class MainActivity extends Activity {
 
         web.addJavascriptInterface(new Bridge(), "ZY");
 
+        if (saved == null) handleIntent(getIntent());
         if (saved != null) web.restoreState(saved);
         else web.loadUrl(START);
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleIntent(intent);
+        web.evaluateJavascript("window.__zyOpen&&window.__zyOpen()", null);
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration c) {
+        super.onConfigurationChanged(c);
+        web.evaluateJavascript("window.__zySys&&window.__zySys(" + isNight() + ")", null);
+    }
+
+    private boolean isNight() {
+        return (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+    }
+
+    /** 狀態列、導覽列跟著 app 外觀變色 */
+    @SuppressWarnings("deprecation")
+    private void applyBars(boolean dark) {
+        Window w = getWindow();
+        w.setStatusBarColor(dark ? 0xFF0F131A : 0xFFE4E8EF);
+        w.setNavigationBarColor(dark ? 0xFF1A202B : 0xFFFFFFFF);
+        if (Build.VERSION.SDK_INT >= 30) {
+            WindowInsetsController c = w.getInsetsController();
+            if (c != null) {
+                int m = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+                c.setSystemBarsAppearance(dark ? 0 : m, m);
+            }
+        } else {
+            View d = w.getDecorView();
+            int m = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+            int f = d.getSystemUiVisibility();
+            d.setSystemUiVisibility(dark ? (f & ~m) : (f | m));
+        }
+        if (web != null) web.setBackgroundColor(dark ? 0xFF0F131A : 0xFFE4E8EF);
+    }
+
+    /** 從檔案管理員「開啟」或從其他 app「分享」過來的內容，先存起來等網頁來拿 */
+    private void handleIntent(Intent in) {
+        if (in == null) return;
+        String act = in.getAction();
+        JSONArray items = new JSONArray();
+        try {
+            if (Intent.ACTION_VIEW.equals(act) && in.getData() != null) {
+                addUri(items, in.getData(), in.getType());
+            } else if (Intent.ACTION_SEND.equals(act)) {
+                Uri u = in.getParcelableExtra(Intent.EXTRA_STREAM);
+                if (u != null) addUri(items, u, in.getType());
+                else {
+                    CharSequence t = in.getCharSequenceExtra(Intent.EXTRA_TEXT);
+                    if (t != null) {
+                        JSONObject o = new JSONObject();
+                        o.put("kind", "text");
+                        o.put("text", t.toString());
+                        String sub = in.getStringExtra(Intent.EXTRA_SUBJECT);
+                        if (sub != null) o.put("subject", sub);
+                        items.put(o);
+                    }
+                }
+            } else if (Intent.ACTION_SEND_MULTIPLE.equals(act)) {
+                ArrayList<Uri> list = in.getParcelableArrayListExtra(Intent.EXTRA_STREAM);
+                if (list != null) for (Uri u : list) addUri(items, u, null);
+            }
+        } catch (Exception ignored) { }
+        if (items.length() > 0) pending = items.toString();
+        in.setAction(Intent.ACTION_MAIN);
+    }
+
+    private void addUri(JSONArray items, Uri u, String type) throws Exception {
+        String name = null;
+        try (Cursor c = getContentResolver().query(u, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+            if (c != null && c.moveToFirst()) name = c.getString(0);
+        } catch (Exception ignored) { }
+        if (name == null) name = u.getLastPathSegment();
+        String mime = getContentResolver().getType(u);
+        if (mime == null) mime = type;
+        ByteArrayOutputStream bo = new ByteArrayOutputStream();
+        try (InputStream is = getContentResolver().openInputStream(u)) {
+            byte[] buf = new byte[65536];
+            int n, total = 0;
+            while ((n = is.read(buf)) > 0) {
+                total += n;
+                if (total > MAX_BYTES) throw new Exception("too big");
+                bo.write(buf, 0, n);
+            }
+        }
+        JSONObject o = new JSONObject();
+        o.put("kind", "file");
+        o.put("name", name == null ? "檔案" : name);
+        o.put("mime", mime == null ? "" : mime);
+        o.put("b64", Base64.encodeToString(bo.toByteArray(), Base64.NO_WRAP));
+        items.put(o);
     }
 
     @Override
@@ -200,5 +315,14 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public String version() { return BuildConfig.VERSION_NAME; }
+
+        @JavascriptInterface
+        public String takePending() { String p = pending; pending = null; return p == null ? "" : p; }
+
+        @JavascriptInterface
+        public boolean isDark() { return isNight(); }
+
+        @JavascriptInterface
+        public void setBars(boolean dark) { runOnUiThread(() -> applyBars(dark)); }
     }
 }
