@@ -10,3 +10,7 @@
 - 文件只存在手機上，不會上傳。換手機前請在 ☰ 選單「備份匯出」。
 
 `lib/` 內是離線用的開源元件：docx 8.5.0、html2canvas 1.4.1、jsPDF 2.5.1、mammoth 1.6.0、pdf.js 3.11.174（各自依原授權）。
+
+## 電腦版（Windows）
+
+原始碼在 `desktop/`，說明見 `desktop/README.md`。文件存成 .docx，放在 Google 雲端硬碟的「紙研」資料夾。

@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>紙研</title>
+<meta name="author" content="ArchieKUO">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' app:; script-src 'self' app:; style-src 'self' app: 'unsafe-inline'; img-src 'self' app: data: blob: http: https:; font-src 'self' app: data:; worker-src 'self' app: blob:; connect-src 'self' app: data: blob:">
+<link rel="stylesheet" href="pdf_viewer.css">
+<link rel="stylesheet" href="doc.css">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="app">
+  <aside id="sidebar" aria-label="文件清單">
+    <div class="sb-head"><b>紙研</b><span class="sig">作者:ArchieKUO</span></div>
+    <div class="folder" id="folderBox"><span class="ell" id="folderPath">—</span><span class="cloud" id="folderCloud" hidden>☁ 雲端硬碟</span><button class="linkbtn" id="folderChange" title="變更紙研資料夾">變更</button></div>
+    <div class="sb-search"><svg class="i s" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg><input id="sbSearch" placeholder="搜尋檔名，按 Enter 搜尋內容" autocomplete="off" spellcheck="false"><button class="clear" id="sbClear" hidden aria-label="清除搜尋">✕</button></div>
+    <div class="sb-actions"><button class="btn-pri" id="btnNew" title="新文件（Ctrl+N）">＋ 新文件</button><button class="btn-sec" id="btnOpen" title="開啟檔案（Ctrl+O）">開啟…</button></div>
+    <div class="sb-bar"><span id="sbLabel">資料夾中的文件</span><button id="sbSort" title="排序方式">最近修改 ▾</button></div>
+    <div id="fileList" role="listbox" aria-label="文件"></div>
+    <div class="sb-foot"><span id="sbCount" class="ell">—</span><span class="sig">v2.0</span></div>
+  </aside>
+  <div class="split" id="splitL" title="拖曳調整寬度，點兩下收合"></div>
+  <main id="main">
+    <header id="docbar">
+      <button class="ib" id="tgSide" title="顯示／隱藏文件清單（Ctrl+\）"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg></button>
+      <div class="docname"><div class="row1"><b id="docName" title="點一下重新命名（F2）">—</b><span class="ext" id="docExt"></span></div><small id="docSub"></small></div>
+      <button class="ib" id="btnUndo" title="復原（Ctrl+Z）"><svg class="i" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg></button>
+      <button class="ib" id="btnRedo" title="重做（Ctrl+Y）"><svg class="i" viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/></svg></button>
+      <span class="vsep"></span>
+      <button class="ib" id="btnFind" title="尋找與取代（Ctrl+F）"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg><span>尋找</span></button>
+      <button class="ib" id="btnSaveAs" title="另存新檔（Ctrl+Shift+S）"><svg class="i" viewBox="0 0 24 24"><path d="M5 3h11l3 3v15H5z"/><path d="M8 3v5h8V3M8 21v-7h8v7"/></svg><span>另存新檔</span></button>
+      <button class="ib pri" id="btnPdf" title="匯出 PDF（Ctrl+P）"><svg class="i" viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M9 15h6M12 12v6"/></svg><span>匯出 PDF</span></button>
+      <button class="ib" id="btnMore" title="更多"><svg class="i" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/></svg></button>
+    </header>
+    <nav id="tabs" role="tablist"></nav>
+    <div id="ribbon" role="toolbar"></div>
+    <div id="banner" class="banner" hidden></div>
+    <div id="ruler" title="拖曳三角形調整左右邊界"><canvas id="rulerCanvas"></canvas><span class="rh" id="rhL"></span><span class="rh" id="rhR"></span></div>
+    <div id="deskWrap">
+      <div id="desk"><div id="sizer"><div id="stage"><div id="pages"></div><div id="editor"></div></div></div></div>
+      <div id="pdfWrap" hidden><div id="pdfView"><div class="pdfViewer"></div></div></div>
+      <div id="guide" hidden></div>
+    </div>
+    <footer id="status">
+      <span id="stPage">第 1 頁／共 1 頁</span>
+      <span id="stWords">字數 0</span>
+      <span id="stKind"></span>
+      <span class="sp"></span>
+      <span class="zctl"><button id="zOut" title="縮小（Ctrl+-）">－</button><span class="zslider" id="zSlider" title="縮放"><span class="mid"></span><span class="th" id="zThumb"></span></span><button id="zIn" title="放大（Ctrl+=）">＋</button><button class="zval" id="zVal" title="縮放選項">100%</button></span>
+      <span class="sig">作者:ArchieKUO · v2.0</span>
+    </footer>
+  </main>
+  <div class="split" id="splitR" title="拖曳調整寬度，點兩下收合"></div>
+  <aside id="rpanel" aria-label="大綱與尋找">
+    <div class="rp-tabs"><button class="tab" data-rp="outline">大綱</button><button class="tab" data-rp="find">尋找與取代</button><span class="sp"></span><button class="ib" id="rpClose" title="關閉面板"><svg class="i s" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+    <div class="rp-body" id="rpOutline"><div class="outline" id="outline"></div></div>
+    <div class="rp-body" id="rpFind" hidden>
+      <div class="field"><label for="fQ">尋找</label><input id="fQ" autocomplete="off" spellcheck="false"></div>
+      <div class="field"><label for="fR">取代為</label><input id="fR" autocomplete="off" spellcheck="false"></div>
+      <label class="chk"><input type="checkbox" id="fCase">區分大小寫</label>
+      <div class="fcount" id="fCount">輸入文字開始尋找</div>
+      <div class="btnrow"><button id="fPrev">上一個</button><button id="fNext" class="pri">下一個</button></div>
+      <div class="btnrow"><button id="fRep">取代</button><button id="fAll">全部取代</button></div>
+      <p class="muted">Enter 找下一個、Shift+Enter 找上一個。</p>
+    </div>
+  </aside>
+</div>
+<div id="pop" hidden></div>
+<div id="toast" hidden></div>
+<div id="busy" hidden><div><span class="spin"></span><span id="busyMsg">處理中…</span></div></div>
+<div id="dropHint" hidden>放開來開啟檔案或插入圖片</div>
+<script type="module" src="app.js"></script>
+</body>
+</html>

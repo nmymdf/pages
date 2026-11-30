@@ -1,0 +1,37 @@
+/* 紙研 — 文件排版（編輯畫面與匯出 PDF 共用）· 作者:ArchieKUO */
+.zy-doc{font-family:Calibri,"Microsoft JhengHei","微軟正黑體","PingFang TC","Noto Sans CJK TC","WenQuanYi Zen Hei",sans-serif;font-size:12pt;line-height:1.6;color:#1f2228;overflow-wrap:anywhere;word-break:normal;-webkit-font-smoothing:antialiased}
+.zy-doc>*{margin-top:0;margin-bottom:0}
+.zy-doc p{margin:0;padding-bottom:6pt;min-height:1.6em}
+.zy-doc h1,.zy-doc h2,.zy-doc h3,.zy-doc h4,.zy-doc h5,.zy-doc h6{margin:0;color:#1c2333;font-weight:700;line-height:1.35;padding-top:10pt;padding-bottom:5pt}
+.zy-doc h1{font-size:20pt}.zy-doc h2{font-size:16pt}.zy-doc h3{font-size:14pt}.zy-doc h4{font-size:13pt}.zy-doc h5{font-size:12pt}.zy-doc h6{font-size:12pt;font-style:italic}
+.zy-doc>h1:first-child,.zy-doc>h2:first-child,.zy-doc>h3:first-child{padding-top:0}
+.zy-doc blockquote{margin:0;padding:2pt 0 2pt 12pt;border-left:3px solid #b8892b;color:#4a5060;margin-bottom:6pt}
+.zy-doc blockquote p:last-child{padding-bottom:0}
+.zy-doc ul,.zy-doc ol{margin:0;padding:0 0 6pt 1.7em}
+.zy-doc li{margin:0}
+.zy-doc li>p{padding-bottom:2pt}
+.zy-doc li>ul,.zy-doc li>ol{padding-bottom:0}
+.zy-doc ul{list-style:disc}.zy-doc ul ul{list-style:circle}.zy-doc ul ul ul{list-style:square}
+.zy-doc ol{list-style:decimal}.zy-doc ol ol{list-style:lower-alpha}.zy-doc ol ol ol{list-style:lower-roman}
+.zy-doc ul[data-type="taskList"]{list-style:none;padding-left:.15em}
+.zy-doc ul[data-type="taskList"] li{display:flex;align-items:flex-start;gap:.45em}
+.zy-doc ul[data-type="taskList"] li>label{flex:none;margin-top:.28em;user-select:none}
+.zy-doc ul[data-type="taskList"] li>label input{width:1em;height:1em;margin:0;accent-color:#2f4a7a;cursor:pointer}
+.zy-doc ul[data-type="taskList"] li>div{flex:1;min-width:0}
+.zy-doc ul[data-type="taskList"] li[data-checked="true"]>div{color:#8a909c;text-decoration:line-through}
+.zy-doc table{border-collapse:collapse;table-layout:fixed;width:100%;margin:0;overflow:hidden}
+.zy-doc .tableWrapper{overflow-x:auto;padding-bottom:6pt}
+.zy-doc table+*{margin-top:0}
+.zy-doc td,.zy-doc th{border:1px solid #b9c0cc;padding:3pt 6pt;vertical-align:top;box-sizing:border-box;position:relative;min-width:1em}
+.zy-doc td>p,.zy-doc th>p{padding-bottom:0}
+.zy-doc th{background:#f1f3f7;font-weight:700;text-align:left}
+.zy-doc td.num{text-align:right;font-variant-numeric:tabular-nums}
+.zy-doc td.neg{color:#c0392b}
+.zy-doc img{max-width:100%;height:auto}
+.zy-doc hr{border:0;border-top:1px solid #b9c0cc;margin:4pt 0 10pt}
+.zy-doc code{font-family:Consolas,"Cascadia Mono",monospace;font-size:.92em;background:#f1f3f6;padding:0 .25em;border-radius:3px}
+.zy-doc pre{font-family:Consolas,"Cascadia Mono",monospace;font-size:10pt;line-height:1.5;background:#f1f3f6;padding:6pt 8pt;border-radius:4px;white-space:pre-wrap;margin:0 0 6pt}
+.zy-doc pre code{background:none;padding:0;font-size:inherit}
+.zy-doc mark{background-color:#fff0a8;color:inherit;padding:0 .05em;border-radius:1px}
+.zy-doc a{color:#2f4a7a;text-decoration:underline}
+.zy-doc sub,.zy-doc sup{font-size:.75em;line-height:0}

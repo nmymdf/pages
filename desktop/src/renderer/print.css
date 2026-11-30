@@ -1,0 +1,12 @@
+/* 紙研 — 匯出 PDF 用 · 作者:ArchieKUO */
+html,body{margin:0;padding:0;background:#fff}
+.zy-doc .zy-pb,.zy-doc div[data-type="page-break"]{break-after:page;height:0;border:0;margin:0;padding:0}
+.zy-doc img[data-align="center"]{display:block;margin-left:auto;margin-right:auto;padding-bottom:6pt}
+.zy-doc img[data-align="left"]{display:block;margin-right:auto;padding-bottom:6pt}
+.zy-doc img[data-align="right"]{display:block;margin-left:auto;padding-bottom:6pt}
+.zy-doc table,.zy-doc tr,.zy-doc img,.zy-doc pre{break-inside:avoid}
+.zy-doc h1,.zy-doc h2,.zy-doc h3,.zy-doc h4{break-after:avoid}
+.zy-doc .tableWrapper{overflow:visible}
+.zy-doc td.num{font-variant-numeric:normal}
+.zy-doc ul[data-type="taskList"] li>label input{appearance:none;-webkit-appearance:none;border:1.5px solid #5a6478;border-radius:2px;position:relative}
+.zy-doc ul[data-type="taskList"] li>label input:checked{background:#2f4a7a;border-color:#2f4a7a}
