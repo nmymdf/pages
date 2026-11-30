@@ -48,16 +48,19 @@ svg.i{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.8;stro
 
 #app{position:fixed;left:0;right:0;top:0;height:100%;display:flex;flex-direction:column;overflow:hidden}
 /* 標題列 */
-.bar{flex:none;display:flex;align-items:center;gap:6px;padding-top:calc(env(safe-area-inset-top,0px) + 6px);padding-bottom:8px;background:var(--bg)}
-.ib{width:38px;height:38px;border-radius:10px;display:grid;place-items:center;flex:none}
+.bar{flex:none;display:flex;align-items:center;gap:2px;padding-top:calc(env(safe-area-inset-top,0px) + 6px);padding-bottom:8px;background:var(--bg)}
+.ib{width:36px;height:38px;border-radius:10px;display:grid;place-items:center;flex:none}
 .ib:active{background:var(--chip)}
 .ib:disabled{opacity:.3}
-.title{flex:1;min-width:0;text-align:left;padding:2px 4px;border-radius:8px}
+.title{flex:1;min-width:64px;text-align:left;padding:2px 4px;border-radius:8px}
 .title b{display:block;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.title small{display:block;font-size:11px;color:var(--ink2)}
+.title small{display:block;font-size:11px;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.title small .st{color:var(--ok)}
+.title small .st.ing{color:var(--ink2)}
+.title small .st.err{color:var(--danger)}
 .title input{width:100%;font-size:16px;font-weight:700;border:1.5px solid var(--accent);border-radius:8px;padding:4px 8px;background:var(--panel)}
 .title input.err{border-color:var(--danger);background:var(--danger-bg)}
-.saved{font-size:11px;padding:3px 8px;border-radius:99px;flex:none;background:var(--ok-bg);color:var(--ok);white-space:nowrap}
+.saved{width:20px;height:20px;border-radius:50%;flex:none;display:grid;place-items:center;font-size:11px;font-weight:700;background:var(--ok-bg);color:var(--ok);margin:0 2px}
 .saved.ing{background:var(--chip);color:var(--ink2)}
 .saved.err{background:var(--danger-bg);color:var(--danger)}
 
@@ -242,7 +245,7 @@ svg.i{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.8;stro
     <button class="ib nf" id="bMenu" aria-label="文件選單"><svg class="i" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
     <button class="ib nf" id="bPlus" aria-label="新的空白紙"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
     <div class="title" id="titleBox"><button class="nf" id="titleBtn" style="width:100%;text-align:left"><b id="tName">—</b><small id="tSub"></small></button></div>
-    <span class="saved" id="saved">✓ 已存</span>
+    <span class="saved" id="saved" title="已存">✓</span>
     <button class="ib nf" id="bFind" aria-label="搜尋文字"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg></button>
     <button class="ib nf" id="bUndo" aria-label="復原"><svg class="i" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg></button>
     <button class="ib nf" id="bRedo" aria-label="重做"><svg class="i" viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/></svg></button>
@@ -265,7 +268,7 @@ svg.i{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.8;stro
   </div>
   <nav class="tabs gut" id="tabs"></nav>
   <div class="tools gut" id="tools"></div>
-  <footer class="foot gut"><span id="stat">字數 0</span><span class="sig">作者:ArchieKUO · v1.5</span></footer>
+  <footer class="foot gut"><span id="stat">字數 0</span><span class="sig">作者:ArchieKUO · v1.5.1</span></footer>
   <div id="pop" class="gut" hidden></div>
 </div>
 <div id="imgUI" hidden></div>
@@ -288,7 +291,7 @@ svg.i{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.8;stro
     <button class="act" data-a="help"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17.5v.01"/></svg>使用說明</button>
     <div class="themerow"><span>外觀</span><div class="seg" id="themeSeg"><button data-th="system">跟隨系統</button><button data-th="light">淺色</button><button data-th="dark">深色</button></div></div>
   </div>
-  <div class="dfoot"><span id="docCount"></span><span class="sig">作者:ArchieKUO · v1.5</span></div>
+  <div class="dfoot"><span id="docCount"></span><span class="sig">作者:ArchieKUO · v1.5.1</span></div>
 </aside>
 <div id="toast" hidden></div>
 <div id="busy" hidden><div id="busyMsg">處理中…</div></div>
@@ -300,7 +303,7 @@ svg.i{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.8;stro
 <script>
 (()=>{
 'use strict';
-const VERSION='1.5';
+const VERSION='1.5.1';
 const $=s=>document.querySelector(s);
 const ed=$('#ed'), desk=$('#desk'), stage=$('#stage'), sizer=$('#sizer'), pagesEl=$('#pages');
 const LIB={
@@ -750,7 +753,8 @@ function saveSoon(){setSaved('ing');clearTimeout(saveT);saveT=setTimeout(saveNow
 function cleanHTML(){const c=ed.cloneNode(true);c.querySelectorAll('[data-push]').forEach(e=>{e.style.marginTop='';e.removeAttribute('data-push');if(!e.getAttribute('style'))e.removeAttribute('style')});return c.innerHTML}
 async function saveNow(){if(!cur)return;clearTimeout(saveT);cur.html=cleanHTML();cur.updated=Date.now();cur.pages=pageCount;
   try{await store.put(cur);setSaved(store.db?'ok':'mem')}catch(e){setSaved('err',e&&e.name==='QuotaExceededError'?'手機空間不足':'')}}
-function setSaved(s,why){const el=$('#saved');el.className='saved'+(s==='ing'?' ing':s==='err'||s==='mem'?' err':'');el.textContent=s==='ing'?'儲存中…':s==='ok'?'✓ 已存':s==='mem'?'未存到手機':'存檔失敗';if(s==='err')toast('存檔失敗'+(why?'：'+why:'')+'。請先匯出備份。',true)}
+let saveState='ok';
+function setSaved(s,why){saveState=s;const el=$('#saved');el.className='saved'+(s==='ing'?' ing':s==='err'||s==='mem'?' err':'');el.textContent=s==='ing'?'…':s==='ok'?'✓':'!';const t=s==='ing'?'儲存中':s==='ok'?'已存':s==='mem'?'未存到手機':'存檔失敗';el.title=t;el.setAttribute('aria-label',t);if(cur)updateSub();if(s==='err')toast('存檔失敗'+(why?'：'+why:'')+'。請先匯出備份。',true)}
 ed.addEventListener('input',()=>{deselectImg();changed()});
 document.addEventListener('selectionchange',()=>{saveSel();updateState();const c=closestIn(curNode(),'td');if(lastCell&&c!==lastCell){const lc=lastCell;lastCell=null;fmtCell(lc);changed()}lastCell=c||null});
 ed.addEventListener('blur',()=>{if(lastCell){fmtCell(lastCell);lastCell=null;changed()}});
@@ -761,7 +765,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)saveNow()})
 function countWords(){const t=ed.innerText||'';const cjk=(t.match(/[㐀-鿿豈-﫿぀-ヿ가-힯]/g)||[]).length;const en=(t.replace(/[㐀-鿿豈-﫿぀-ヿ가-힯]/g,' ').match(/[A-Za-z0-9]+(?:['’.\-][A-Za-z0-9]+)*/g)||[]).length;return{cjk,en,total:cjk+en,chars:t.replace(/\s/g,'').length,paras:[...ed.children].filter(c=>c.textContent.trim()).length}}
 let statT;function updateStat(){clearTimeout(statT);statT=setTimeout(()=>{const w=countWords();$('#stat').textContent=`字數 ${w.total.toLocaleString()} · 共 ${pageCount} 頁`},200)}
 function wordDetail(){const w=countWords();toast(`字數 ${w.total.toLocaleString()}（中文字 ${w.cjk.toLocaleString()}、英文單字 ${w.en.toLocaleString()}）\n字元（不含空白）${w.chars.toLocaleString()} · 段落 ${w.paras} · 頁數 ${pageCount}`);$('#toast').style.whiteSpace='pre-line'}
-function updateSub(){const s=cur.settings;$('#tSub').textContent=`${s.size} · ${s.orient==='l'?'橫式':'直式'} · 共 ${pageCount} 頁`}
+function updateSub(){const s=cur.settings;const st=saveState==='ing'?'儲存中':saveState==='ok'?'已存':saveState==='mem'?'未存到手機':'存檔失敗';$('#tSub').innerHTML=`<span class="st${saveState==='ing'?' ing':saveState==='ok'?'':' err'}">${st}</span> · ${s.size} · ${s.orient==='l'?'橫式':'直式'} · 共 ${pageCount} 頁`}
 
 /* ---------- 尋找與取代 ---------- */
 let fm=[],fi=-1;const HL=typeof CSS!=='undefined'&&CSS.highlights&&typeof Highlight!=='undefined';
