@@ -21,7 +21,7 @@ import { buildDocx, readDocx, textToHtml } from './docx-io.js';
 import { openPdf, createViewer, pdfToHtml } from './pdf-io.js';
 import { PAGE_SIZES, PAGE_LABELS, MARGIN_PRESETS, defaultSettings, pageGeometry, cmToPx, pxToCm, CM } from './geometry.js';
 
-const VERSION = '2.0.0';
+const VERSION = '2.1.0';
 const zy = window.zy;
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -209,8 +209,20 @@ function createEditor() {
 }
 function docAttrs() {
   const g = geo();
-  return { class: 'zy-doc', role: 'textbox', spellcheck: 'true', style: `padding:${g.mt}px ${g.mr}px ${g.mb}px ${g.ml}px;min-height:${S.stageH}px` };
+  return { class: 'zy-doc', role: 'textbox', spellcheck: 'true', 'data-page': pageIsDark() ? 'dark' : 'light', style: `padding:${g.mt}px ${g.mr}px ${g.mb}px ${g.ml}px;min-height:${S.stageH}px;--page-bg:${S.settings.pageColor || '#ffffff'}` };
 }
+/* 顏色亮度（0 黑 ~ 1 白），看得懂 #hex 和 rgb() */
+function luminance(c) {
+  if (!c) return null;
+  c = String(c).trim();
+  let r, g, b;
+  const m = c.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i);
+  if (m) { let h = m[1]; if (h.length === 3) h = h.split('').map(x => x + x).join(''); r = parseInt(h.slice(0, 2), 16); g = parseInt(h.slice(2, 4), 16); b = parseInt(h.slice(4, 6), 16); }
+  else { const q = c.match(/rgba?\(([^)]+)\)/i); if (!q) return null; [r, g, b] = q[1].split(',').map(v => parseFloat(v)); }
+  const lin = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+  return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+}
+function pageIsDark() { const c = S.settings.pageColor; return !!c && luminance(c) < 0.18; }
 function relayout() { editor && editor.storage.pagination.relayout(); }
 function resetHistory() {
   const st = editor.state;
@@ -231,7 +243,7 @@ function onLayout({ pages, P: step }) {
   let h = '';
   for (let k = 0; k < pages; k++) {
     const ft = [s.footer, s.pageNumbers ? `第 ${k + 1} 頁／共 ${pages} 頁` : ''].filter(Boolean).join('　');
-    h += `<div class="pg" style="top:${k * step}px;height:${g.H}px">`
+    h += `<div class="pg" style="top:${k * step}px;height:${g.H}px${s.pageColor ? ';background:' + s.pageColor : ''}">`
       + (s.header ? `<div class="hd" style="top:${Math.max(10, g.mt / 2 - 9)}px">${esc(s.header)}</div>` : '')
       + (ft ? `<div class="ft" style="bottom:${Math.max(10, g.mb / 2 - 9)}px">${esc(ft)}</div>` : '') + '</div>';
   }
@@ -303,7 +315,8 @@ function sliderToZoom(t) { return t <= 0.5 ? 0.25 + t / 0.5 * 0.75 : Math.pow(4,
 
 /* ============ 尺規（可拖曳左右邊界） ============ */
 function cssVar(n) { return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
-function pageLeftOnRuler() { return stageLeft() - desk().scrollLeft; }
+const VR = () => (document.body.classList.contains('rulers-off') ? 0 : 22);
+function pageLeftOnRuler() { return VR() + stageLeft() - desk().scrollLeft; }
 function drawRuler() {
   const ruler = $('#ruler');
   if (ruler.hidden || S.pdf) return;
@@ -330,6 +343,75 @@ function drawRuler() {
   }
   $('#rhL').style.left = zero + 'px';
   $('#rhR').style.left = (x0 + (g.W - g.mr) * z) + 'px';
+  drawVRuler();
+}
+/* 直的尺規：顯示畫面中間那一頁的上下邊界 */
+function vPageTop() {
+  const g = geo(), d = desk(), P = (g.H + g.gap) * S.z;
+  const k = clamp(Math.floor((d.scrollTop + d.clientHeight / 2 - PAD) / P), 0, Math.max(0, S.pages - 1));
+  return PAD + k * P - d.scrollTop;
+}
+function drawVRuler() {
+  const vr = $('#vruler');
+  if (S.pdf || document.body.classList.contains('rulers-off')) return;
+  const cv = $('#vrulerCanvas'), dpr = window.devicePixelRatio || 1;
+  const w = vr.clientWidth, h = vr.clientHeight;
+  if (!w || !h) return;
+  if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); cv.style.width = w + 'px'; cv.style.height = h + 'px'; }
+  const g = geo(), z = S.z, top = vPageTop();
+  const c = cv.getContext('2d');
+  c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  c.clearRect(0, 0, w, h);
+  c.fillStyle = cssVar('--chip'); c.fillRect(4, top, w - 8, g.H * z);
+  c.fillStyle = cssVar('--panel'); c.fillRect(4, top + g.mt * z, w - 8, (g.H - g.mt - g.mb) * z);
+  c.strokeStyle = cssVar('--ink3'); c.fillStyle = cssVar('--ink2');
+  c.font = `9.5px ${cssVar('--ui') || 'sans-serif'}`; c.textAlign = 'center'; c.textBaseline = 'middle';
+  const zero = top + g.mt * z, step = CM * z;
+  const from = Math.ceil(-g.mt / CM * 4) / 4, to = (g.H - g.mt) / CM;
+  c.lineWidth = 1;
+  for (let cm = from; cm <= to + 1e-6; cm += 0.25) {
+    const y = Math.round(zero + cm * step) + 0.5;
+    if (y < -10 || y > h + 10) continue;
+    const whole = Math.abs(cm - Math.round(cm)) < 1e-6, half = Math.abs(cm * 2 - Math.round(cm * 2)) < 1e-6;
+    if (whole) { if (Math.round(cm) !== 0 && (step >= 18 || Math.round(cm) % 2 === 0)) c.fillText(String(Math.abs(Math.round(cm))), w / 2, y); }
+    else if (half) { c.beginPath(); c.moveTo(w / 2 - 3, y); c.lineTo(w / 2 + 3, y); c.stroke(); }
+    else if (step >= 30) { c.beginPath(); c.moveTo(w / 2 - 1, y); c.lineTo(w / 2 + 1, y); c.stroke(); }
+  }
+  $('#rhT').style.top = zero + 'px';
+  $('#rhB').style.top = (top + (g.H - g.mb) * z) + 'px';
+}
+function initVRuler() {
+  for (const side of ['T', 'B']) {
+    const h = $('#rh' + side);
+    h.addEventListener('pointerdown', e => {
+      if (S.pdf) return;
+      e.preventDefault();
+      h.setPointerCapture(e.pointerId); h.classList.add('drag'); document.body.classList.add('dragging-v');
+      const vr = $('#vruler'), rr = vr.getBoundingClientRect(), wrap = $('#deskWrap').getBoundingClientRect();
+      const top0 = vPageTop();
+      const tip = document.createElement('div'); tip.className = 'rtip'; tip.style.transform = 'translateY(-50%)'; $('#deskWrap').appendChild(tip);
+      const guide = $('#hguide'); guide.hidden = false;
+      let raf = 0;
+      const move = ev => {
+        const g = geo(), y = ev.clientY - rr.top, page = (y - top0) / S.z;
+        const minContent = cmToPx(3);
+        let v = side === 'T' ? page : g.H - page;
+        v = Math.round(clamp(v, 0, g.H - minContent - (side === 'T' ? g.mb : g.mt)) / (CM / 20)) * (CM / 20);
+        S.settings.margins[side === 'T' ? 'top' : 'bottom'] = Math.round(v);
+        const sy = side === 'T' ? top0 + v * S.z : top0 + (g.H - v) * S.z;
+        tip.textContent = `${side === 'T' ? '上' : '下'}邊界 ${pxToCm(v).toFixed(2)} 公分`;
+        tip.style.left = '30px'; tip.style.top = (rr.top - wrap.top + sy) + 'px';
+        guide.style.top = (rr.top - wrap.top + sy) + 'px';
+        if (!raf) raf = requestAnimationFrame(() => { raf = 0; applyGeometry(); });
+      };
+      const up = () => {
+        h.removeEventListener('pointermove', move); h.removeEventListener('pointerup', up); h.removeEventListener('pointercancel', up);
+        h.classList.remove('drag'); document.body.classList.remove('dragging-v'); tip.remove(); guide.hidden = true;
+        applyGeometry(); markDirty();
+      };
+      h.addEventListener('pointermove', move); h.addEventListener('pointerup', up); h.addEventListener('pointercancel', up);
+    });
+  }
 }
 function initRuler() {
   for (const side of ['L', 'R']) {
@@ -551,12 +633,15 @@ function updateDocBar() {
   const s = S.settings;
   const st = {
     saved: ['', S.savedAt ? `已存檔 ${pad2(new Date(S.savedAt).getHours())}:${pad2(new Date(S.savedAt).getMinutes())}` : '已存檔'],
-    saving: ['ing', '儲存中…'], dirty: ['ing', '有變更，稍後自動存檔'], new: ['ing', '尚未存檔（開始輸入後自動存到紙研資料夾）'],
-    wait: ['wait', '尚未存檔：請在上方選擇存檔方式'], error: ['err', '存檔失敗' + (S.statusMsg ? '：' + S.statusMsg : '')], pdf: ['', 'PDF 閱讀（唯讀）'], open: ['', '已開啟'],
+    saving: ['ing', '儲存中…'], dirty: ['ing', '編輯中'], new: ['ing', '尚未存檔'],
+    wait: ['wait', '尚未存檔'], error: ['err', '存檔失敗'], pdf: ['', '唯讀'], open: ['', '已開啟'],
   }[S.status || 'open'] || ['', ''];
-  const info = d.kind === 'pdf' ? '' : ` · ${s.size} · ${s.orient === 'l' ? '橫式' : '直式'} · 共 ${S.pages} 頁`;
-  $('#docSub').innerHTML = `<span class="st ${st[0]}">${esc(st[1])}</span>${esc(info)}`;
-  $('#docSub').title = (d.path || '尚未存檔') + (S.statusMsg ? '\n' + S.statusMsg : '');
+  const el = $('#docSt');
+  el.className = 'st ' + st[0];
+  el.textContent = st[1];
+  const tip = { new: '開始輸入後，會自動存到紙研資料夾', dirty: '有變更，稍後自動存檔', wait: '請在上方提示列選擇存檔方式', pdf: 'PDF 閱讀（唯讀，可搜尋、選取文字）' }[S.status] || '';
+  $('#docBox').title = (d.path || '尚未存檔') + '\n' + st[1] + (tip ? '：' + tip : '') + (S.statusMsg ? '\n' + S.statusMsg : '');
+  $('#stLayout').textContent = d.kind === 'pdf' ? '' : `${s.size} · ${s.orient === 'l' ? '橫式' : '直式'}${s.pageColor ? ' · 頁面色彩' : ''}`;
 }
 async function leaveCurrent() {
   closePop();
@@ -760,7 +845,7 @@ async function openStartDoc(skipLeave) {
 function showEditorView() {
   if (!$('#pdfWrap').hidden) { $('#pdfWrap').hidden = true; }
   $('#desk').hidden = false;
-  $('#ruler').hidden = !!S.ui.rulerHidden;
+  applyRulers();
   $('#tabs').hidden = false;
   if (S.tab === 'pdf') S.tab = 'home';
   renderTabs(); renderRibbon();
@@ -769,8 +854,9 @@ async function showPdf(p, bytes, mtime) {
   const pdf = await openPdf(bytes);
   setDoc({ kind: 'pdf', path: p, name: stem(p), mtime, foreign: false, decided: true }, defaultSettings());
   setStatus('pdf');
-  $('#desk').hidden = true; $('#ruler').hidden = true; $('#pdfWrap').hidden = false;
+  $('#desk').hidden = true; $('#pdfWrap').hidden = false;
   S.pdf = pdf;
+  applyRulers();
   S.tab = 'pdf';
   renderTabs(); renderRibbon();
   const container = $('#pdfView');
@@ -813,7 +899,10 @@ async function convertPdf() {
 
 /* ============ 匯出 PDF ============ */
 function buildPrintHtml() {
-  return `<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><title>${esc(S.doc.name)}</title><link rel="stylesheet" href="app://zhiyan/doc.css"><link rel="stylesheet" href="app://zhiyan/print.css"></head><body><div class="zy-doc">${editor.getHTML()}</div></body></html>`;
+  const pc = S.settings.pageColor;
+  const bg = pc ? ` style="background:${pc}"` : '';
+  const pageBg = pc ? `<style>@page{background:${pc}}</style>` : '';
+  return `<!doctype html><html lang="zh-Hant"${bg}><head><meta charset="utf-8"><title>${esc(S.doc.name)}</title><link rel="stylesheet" href="app://zhiyan/doc.css"><link rel="stylesheet" href="app://zhiyan/print.css">${pageBg}</head><body${bg}><div class="zy-doc" data-page="${pageIsDark() ? 'dark' : 'light'}">${editor.getHTML()}</div></body></html>`;
 }
 async function exportPdf() {
   if (!S.doc) return;
@@ -824,10 +913,10 @@ async function exportPdf() {
   busy('正在匯出 PDF…');
   try {
     const g = geo(), s = S.settings;
-    const font = "font-family:'Microsoft JhengHei','PingFang TC','Noto Sans CJK TC','WenQuanYi Zen Hei',sans-serif";
-    const hdr = s.header ? `<div style="width:100%;font-size:9pt;color:#888;text-align:center;${font};padding:0 12mm;-webkit-print-color-adjust:exact">${esc(s.header)}</div>` : '<span></span>';
+    const font = "font-family:'Microsoft JhengHei','PingFang TC','Noto Sans CJK TC','WenQuanYi Zen Hei',sans-serif;color:" + (pageIsDark() ? '#9aa1ad' : '#888');
+    const hdr = s.header ? `<div style="width:100%;font-size:9pt;text-align:center;${font};padding:0 12mm;-webkit-print-color-adjust:exact">${esc(s.header)}</div>` : '<span></span>';
     const ftText = [s.footer ? esc(s.footer) : '', s.pageNumbers ? '第 <span class="pageNumber"></span> 頁／共 <span class="totalPages"></span> 頁' : ''].filter(Boolean).join('　');
-    const ftr = ftText ? `<div style="width:100%;font-size:9pt;color:#888;text-align:center;${font};padding:0 12mm">${ftText}</div>` : '<span></span>';
+    const ftr = ftText ? `<div style="width:100%;font-size:9pt;text-align:center;${font};padding:0 12mm">${ftText}</div>` : '<span></span>';
     const r = await zy.exportPdf({
       html: buildPrintHtml(), outPath: /\.pdf$/i.test(out) ? out : out + '.pdf',
       pageSize: { width: g.W / 96, height: g.H / 96 }, landscape: false,
@@ -939,16 +1028,25 @@ async function loadFonts() {
 const TABS = [['home', '常用'], ['insert', '插入'], ['layout', '版面配置'], ['table', '表格'], ['view', '檢視']];
 function renderTabs() {
   const tb = $('#tabs');
-  if (S.doc && S.doc.kind === 'pdf') { tb.innerHTML = `<button class="tab on">PDF 閱讀</button>`; return; }
+  if (S.doc && S.doc.kind === 'pdf') { tb.dataset.keys = 'pdf'; tb.innerHTML = `<button class="tab on">PDF 閱讀</button>`; return; }
   const inTable = editor && editor.isActive('table');
+  const keys = TABS.filter(([k]) => k !== 'table' || inTable).map(([k]) => k).join(',');
+  if (tb.dataset.keys === keys) { tb.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === S.tab)); return; }
+  tb.dataset.keys = keys;
   tb.innerHTML = TABS.filter(([k]) => k !== 'table' || inTable).map(([k, n]) => `<button class="tab${k === S.tab ? ' on' : ''}${k === 'table' ? ' ctx' : ''}" data-tab="${k}" role="tab">${n}</button>`).join('');
 }
 const rb = (a, icon, label, title, extra = '') => `<button class="rb nf" data-a="${a}" title="${esc(title || label || '')}"${extra}>${icon ? ic(icon) : ''}${label ? `<span class="t">${esc(label)}</span>` : ''}</button>`;
-const rbt = (a, icon, label, title) => `<button class="rb tall nf" data-a="${a}" title="${esc(title || label)}">${ic(icon)}<span>${esc(label)}</span></button>`;
+let RC = false; // 精簡模式：一排
+const rbtFull = (a, icon, label, title) => `<button class="rb tall nf" data-a="${a}" title="${esc(title || label)}">${ic(icon)}<span>${esc(label)}</span></button>`;
 const rbm = (m, icon, label, title) => `<button class="rb nf" data-m="${m}" title="${esc(title || label)}">${icon ? ic(icon) : ''}${label ? `<span class="t">${esc(label)}</span>` : ''}${car}</button>`;
-const rbmt = (m, icon, label, title) => `<button class="rb tall nf" data-m="${m}" title="${esc(title || label)}">${ic(icon)}<span>${esc(label)} ▾</span></button>`;
-const grp = (cap, rows, big) => `<div class="grp${big ? ' big' : ''}"><div class="rows">${rows.map(r => `<div class="row">${r}</div>`).join('')}</div><div class="cap">${esc(cap)}</div></div>`;
-const grpBig = (cap, items) => `<div class="grp big"><div class="rows">${items}</div><div class="cap">${esc(cap)}</div></div>`;
+const rbmtFull = (m, icon, label, title) => `<button class="rb tall nf" data-m="${m}" title="${esc(title || label)}">${ic(icon)}<span>${esc(label)} ▾</span></button>`;
+const grpFull = (cap, rows, big) => `<div class="grp${big ? ' big' : ''}"><div class="rows">${rows.map(r => `<div class="row">${r}</div>`).join('')}</div><div class="cap">${esc(cap)}</div></div>`;
+const grpBigFull = (cap, items) => `<div class="grp big"><div class="rows">${items}</div><div class="cap">${esc(cap)}</div></div>`;
+const rbt = (a, icon, label, title) => (RC ? rb(a, icon, label, title) : rbtFull(a, icon, label, title));
+const rbmt = (m, icon, label, title) => (RC ? rbm(m, icon, label, title) : rbmtFull(m, icon, label, title));
+const grp = (cap, rows, big) => (RC ? `<div class="grp" title="${esc(cap)}"><div class="rows"><div class="row">${rows.join('')}</div></div></div>` : grpFull(cap, rows, big).replace('<div class="grp', `<div title="${esc(cap)}" class="grp`));
+const grpBig = (cap, items) => (RC ? `<div class="grp" title="${esc(cap)}"><div class="rows"><div class="row">${items}</div></div></div>` : grpBigFull(cap, items).replace('<div class="grp', `<div title="${esc(cap)}" class="grp`));
+const STYLE_NAMES = { p: '內文', h1: '標題 1', h2: '標題 2', h3: '標題 3', h4: '標題 4', h5: '標題 5', h6: '標題 6', quote: '引用', code: '程式碼' };
 function colorBtn(kind) {
   const isHl = kind === 'hl';
   const col = isHl ? S.lastHl : S.lastColor;
@@ -965,10 +1063,17 @@ function renderRibbon() {
     return;
   }
   let h = '';
-  if (S.tab === 'home') {
-    h += grpBig('剪貼簿', rbt('paste', 'paste', '貼上', '貼上（Ctrl+V）') + `<div style="display:flex;flex-direction:column;gap:3px;justify-content:center">${rb('cut', 'cut', '剪下', '剪下（Ctrl+X）')}${rb('copy', 'copy', '複製', '複製（Ctrl+C）')}${rb('pastePlain', 'plain', '純文字', '貼上純文字（Ctrl+Shift+V）')}</div>`);
+  const fontCombos = `<span class="combo font" data-combo="font"><input data-ci="font" spellcheck="false" title="字型（輸入名稱後按 Enter）"><button class="nf" data-cb="font" title="選擇字型">${car}</button></span><span class="combo size" data-combo="size"><input data-ci="size" spellcheck="false" title="字級（pt，輸入後按 Enter）" style="width:40px;text-align:right"><button class="nf" data-cb="size" title="選擇字級">${car}</button></span>`;
+  const biusBtns = `${rb('bold', '', '', '粗體（Ctrl+B）', ' style="font-weight:800;font-size:15px"').replace('</button>', 'B</button>')}${rb('italic', '', '', '斜體（Ctrl+I）', ' style="font-style:italic;font-family:Georgia,serif;font-size:15px"').replace('</button>', 'I</button>')}${rb('underline', '', '', '底線（Ctrl+U）', ' style="text-decoration:underline;font-size:15px"').replace('</button>', 'U</button>')}${rb('strike', '', '', '刪除線（Ctrl+Shift+S）', ' style="text-decoration:line-through;font-size:15px"').replace('</button>', 'S</button>')}`;
+  if (S.tab === 'home' && RC) {
+    h += grp('字型', [fontCombos + biusBtns + colorBtn('color') + colorBtn('hl') + rb('clearFmt', 'clear', '', '清除格式')]);
+    h += grp('段落', [`${rb('ul', 'ul', '', '項目符號')}${rb('ol', 'ol', '', '編號')}${rb('task', 'task', '', '待辦清單')}${rb('outdent', 'outdent', '', '減少縮排')}${rb('indent', 'indent', '', '增加縮排')}${rb('alignLeft', 'al', '', '靠左對齊（Ctrl+L）')}${rb('alignCenter', 'ac', '', '置中（Ctrl+E）')}${rb('alignRight', 'ar', '', '靠右對齊（Ctrl+R）')}${rb('alignJustify', 'aj', '', '左右對齊（Ctrl+J）')}${rbm('lineHeight', 'lh', '', '行距')}`]);
+    h += grp('樣式', [`<button class="rb nf" data-m="styles" id="stylePick" title="段落樣式" style="min-width:76px;justify-content:space-between"><span class="t">${esc(STYLE_NAMES[currentStyle()] || '內文')}</span>${car}</button>`]);
+    h += grp('編輯', [rb('find', 'find', '', '尋找（Ctrl+F）') + rb('paste', 'paste', '', '貼上（Ctrl+V）')]);
+  } else if (S.tab === 'home') {
+    h += grpBig('剪貼簿', `<span class="split-btn tallsplit">${rbt('paste', 'paste', '貼上', '貼上（Ctrl+V）')}<button class="rb nf" data-m="pasteMenu" title="貼上選項">${car}</button></span><div style="display:flex;flex-direction:column;gap:3px;justify-content:center">${rb('cut', 'cut', '剪下', '剪下（Ctrl+X）')}${rb('copy', 'copy', '複製', '複製（Ctrl+C）')}</div>`);
     h += grp('字型', [
-      `<span class="combo font" data-combo="font"><input data-ci="font" spellcheck="false" title="字型（輸入名稱後按 Enter）"><button class="nf" data-cb="font" title="選擇字型">${car}</button></span><span class="combo size" data-combo="size"><input data-ci="size" spellcheck="false" title="字級（pt，輸入後按 Enter）" style="width:40px;text-align:right"><button class="nf" data-cb="size" title="選擇字級">${car}</button></span>${rb('grow', 'grow', '', '放大字型（Ctrl+Shift+>）')}${rb('shrink', 'shrink', '', '縮小字型（Ctrl+Shift+<）')}${rb('clearFmt', 'clear', '', '清除格式')}`,
+      `${fontCombos}${rb('grow', 'grow', '', '放大字型（Ctrl+Shift+>）')}${rb('shrink', 'shrink', '', '縮小字型（Ctrl+Shift+<）')}${rb('clearFmt', 'clear', '', '清除格式')}`,
       `${rb('bold', '', '', '粗體（Ctrl+B）', ' style="font-weight:800;font-size:15px"').replace('</button>', 'B</button>')}${rb('italic', '', '', '斜體（Ctrl+I）', ' style="font-style:italic;font-family:Georgia,serif;font-size:15px"').replace('</button>', 'I</button>')}${rb('underline', '', '', '底線（Ctrl+U）', ' style="text-decoration:underline;font-size:15px"').replace('</button>', 'U</button>')}${rb('strike', '', '', '刪除線（Ctrl+Shift+S）', ' style="text-decoration:line-through;font-size:15px"').replace('</button>', 'S</button>')}${rb('sub', 'sub', '', '下標')}${rb('sup', 'sup', '', '上標')}${colorBtn('color')}${colorBtn('hl')}`,
     ]);
     h += grp('段落', [
@@ -976,8 +1081,8 @@ function renderRibbon() {
       `${rb('alignLeft', 'al', '', '靠左對齊（Ctrl+L）')}${rb('alignCenter', 'ac', '', '置中（Ctrl+E）')}${rb('alignRight', 'ar', '', '靠右對齊（Ctrl+R）')}${rb('alignJustify', 'aj', '', '左右對齊（Ctrl+J）')}${rbm('lineHeight', 'lh', '', '行距')}`,
     ]);
     const styles = [['p', '內文', '本文', 'font-size:13px'], ['h1', '標題 1', '標題一', 'font-size:16px;font-weight:700'], ['h2', '標題 2', '標題二', 'font-size:14.5px;font-weight:700'], ['h3', '標題 3', '標題三', 'font-size:13.5px;font-weight:700'], ['quote', '引用', '引用', 'font-size:13px;color:var(--ink2);border-left:3px solid var(--gold);padding-left:5px'], ['code', '程式碼', '等寬', 'font-size:12px;font-family:Consolas,monospace']];
-    h += grpBig('樣式', `<div class="gal">${styles.slice(0, 5).map(([k, n, s2, st]) => `<button class="nf" data-st="${k}" title="套用「${n}」"><span style="${st}">${n}</span><small>${s2}</small></button>`).join('')}<button class="nf more-st" data-m="styles" title="更多樣式">▾</button></div>`);
-    h += grpBig('編輯', `<div style="display:flex;flex-direction:column;gap:3px;justify-content:center">${rb('find', 'find', '尋找', '尋找（Ctrl+F）')}${rb('replace', 'replace', '取代', '取代（Ctrl+H）')}${rb('selectAll', 'selall', '全選', '全選（Ctrl+A）')}</div>`);
+    h += grpBig('樣式', `<div class="gal">${styles.slice(0, 4).map(([k, n, s2, st]) => `<button class="nf" data-st="${k}" title="套用「${n}」"><span style="${st}">${n}</span><small>${s2}</small></button>`).join('')}<button class="nf more-st" data-m="styles" title="更多樣式">▾</button></div>`);
+    h += grpBig('編輯', `<div style="display:flex;flex-direction:column;gap:3px;justify-content:center">${rb('find', 'find', '尋找', '尋找（Ctrl+F）')}${rb('replace', 'replace', '取代', '取代（Ctrl+H）')}</div>`);
   } else if (S.tab === 'insert') {
     h += grpBig('表格', rbmt('table', 'table', '表格', '插入表格'));
     h += grpBig('圖例', rbt('image', 'image', '圖片', '從電腦插入圖片（也可以直接貼上或拖進來）'));
@@ -986,6 +1091,7 @@ function renderRibbon() {
     h += grp('文字', [rbm('date', 'date', '日期時間', '插入日期時間'), rbm('symbol', 'sym', '符號', '插入符號'), rb('signature', 'sign', '手寫簽名', '手寫簽名')]);
   } else if (S.tab === 'layout') {
     h += grpBig('版面設定', rbmt('margins', 'margins', '邊界', '邊界') + rbmt('orient', 'orient', '方向', '紙張方向') + rbmt('size', 'size', '大小', '紙張大小'));
+    h += grpBig('頁面背景', rbmt('pageColor', 'fill', '頁面色彩', '頁面色彩（會存進 Word 和 PDF，例如黑底白字）'));
     h += grpBig('頁首頁尾', rbt('header', 'header', '頁首', '編輯頁首') + rbt('footer', 'footer', '頁尾', '編輯頁尾') + rbt('pageNumbers', 'pnum', '頁碼', '顯示／隱藏頁碼'));
     h += grp('段落', [rbm('lineHeight', 'lh', '行距', '行距'), `${rb('outdent', 'outdent', '減少縮排', '減少縮排')}${rb('indent', 'indent', '增加縮排', '增加縮排')}`]);
   } else if (S.tab === 'table') {
@@ -996,9 +1102,11 @@ function renderRibbon() {
   } else if (S.tab === 'view') {
     h += grp('縮放', [`${rb('zoomOut', 'zout', '', '縮小（Ctrl+-）')}<span id="vzv" style="min-width:44px;text-align:center;white-space:nowrap">${Math.round(S.z * 100)}%</span>${rb('zoomIn', 'zin', '', '放大（Ctrl+=）')}`, `${rb('zoom100', '', '100%', '實際大小（Ctrl+0）')}${rb('fitWidth', 'fit', '符合寬度')}${rb('fitPage', 'page1', '整頁')}`]);
     h += grp('顯示', [`${rb('tgSide', 'side', '文件清單', '顯示／隱藏左側文件清單（Ctrl+\\）')}${rb('tgOutline', 'outline', '大綱', '顯示／隱藏大綱')}`, `${rb('tgRuler', 'ruler', '尺規', '顯示／隱藏尺規')}${rb('tgFind', 'find', '尋找面板')}`]);
-    h += grp('外觀', [rbm('theme', 'theme', '外觀：' + ({ system: '跟隨系統', light: '淺色', dark: '深色' }[S.ui.theme || 'system']), '介面外觀'), rb('darkPaper', 'paper', '深色時紙張也變暗', '深色模式時紙張也變暗（匯出不受影響）')]);
+    h += grp('外觀', [rbm('theme', 'theme', '外觀：' + ({ system: '跟隨系統', light: '淺色', dark: '深色' }[S.ui.theme || 'system']), '介面外觀'), rbm('paperView', 'paper', '紙張顯示：' + PAPER_VIEWS[S.ui.paperView || 'auto'], '畫面上紙張的顯示方式（只改顯示，存檔和匯出不變）')]);
+    h += grp('功能區', [rbm('ribbonMode', 'side', { full: '完整', compact: '精簡', collapsed: '收起' }[ribbonMode()], '功能區顯示方式（Ctrl+F1 收起／展開）')]);
     h += grpBig('資訊', rbt('stats', 'stats', '字數統計', '字數統計'));
   }
+  if (!r.classList.contains('peek')) h += `<button class="rmode nf" data-m="ribbonMode" title="功能區顯示方式：完整／精簡／收起（Ctrl+F1）">${ic('car', 's')}</button>`;
   r.innerHTML = h;
   updateRibbonState();
 }
@@ -1034,8 +1142,8 @@ const A = {
   headerRow: () => chain().toggleHeaderRow().run(),
   zoomIn: () => zoomStep(1), zoomOut: () => zoomStep(-1), zoom100: () => { if (S.pdf) { S.viewer.zoom(1); updateZoomUI(); } else setZoom(1); }, fitWidth: () => fitWidth(), fitPage: () => fitPage(),
   tgSide: () => toggleSidebar(), tgOutline: () => toggleRpanel(!(S.ui.rpOpen && S.ui.rpTab === 'outline'), 'outline'), tgFind: () => toggleRpanel(!(S.ui.rpOpen && S.ui.rpTab === 'find'), 'find'),
-  tgRuler: () => { saveUi({ rulerHidden: !S.ui.rulerHidden }); $('#ruler').hidden = !!S.ui.rulerHidden; updateSizer(); updateRibbonState(); },
-  darkPaper: () => { saveUi({ darkPaper: S.ui.darkPaper === false }); applyDarkPaper(); updateRibbonState(); },
+  tgRuler: () => { saveUi({ rulerHidden: !S.ui.rulerHidden }); applyRulers(); updateRibbonState(); },
+
   stats: btn => statsPop(btn),
   pdfPrev: () => { const v = S.viewer.viewer; if (v.currentPageNumber > 1) v.currentPageNumber--; }, pdfNext: () => { const v = S.viewer.viewer; if (v.currentPageNumber < S.pdf.numPages) v.currentPageNumber++; },
   pdfFindNext: () => { const q = $('#pdfFind').value; if (q) S.viewer.find(q, false); }, pdfFindPrev: () => { const q = $('#pdfFind').value; if (q) S.viewer.find(q, true); },
@@ -1051,7 +1159,7 @@ const ACTIVE = {
   alignRight: () => editor.isActive({ textAlign: 'right' }) || (editor.isActive('image') && editor.getAttributes('image').align === 'right'),
   alignJustify: () => editor.isActive({ textAlign: 'justify' }), link: () => editor.isActive('link'), headerRow: () => editor.isActive('tableHeader'),
   pageNumbers: () => S.settings.pageNumbers, tgSide: () => !S.ui.sbHidden, tgOutline: () => S.ui.rpOpen && S.ui.rpTab === 'outline', tgFind: () => S.ui.rpOpen && S.ui.rpTab === 'find',
-  tgRuler: () => !S.ui.rulerHidden, darkPaper: () => S.ui.darkPaper !== false, header: () => !!S.settings.header, footer: () => !!S.settings.footer,
+  tgRuler: () => !S.ui.rulerHidden, header: () => !!S.settings.header, footer: () => !!S.settings.footer,
 };
 function currentStyle() {
   if (editor.isActive('codeBlock')) return 'code';
@@ -1108,6 +1216,7 @@ function updateRibbonState() {
   tableBtns.forEach(a => { const b = document.querySelector(`#ribbon [data-a="${a}"]`); if (b) b.disabled = !inTable; });
   void tt;
   const vz = $('#vzv'); if (vz) vz.textContent = Math.round(S.z * 100) + '%';
+  const sp = $('#stylePick .t'); if (sp) sp.textContent = STYLE_NAMES[st] || '內文';
   $('#btnUndo').disabled = !editor.can().undo();
   $('#btnRedo').disabled = !editor.can().redo();
 }
@@ -1184,6 +1293,17 @@ const MENUS = {
   orient: btn => openPop(btn, pop => menu(pop, [['p', '直向'], ['l', '橫向']].map(([v, l]) => ({ label: l, on: S.settings.orient === v, fn: () => { S.settings.orient = v; applyGeometry(); markDirty(); } })))),
   size: btn => openPop(btn, pop => menu(pop, Object.keys(PAGE_SIZES).map(k => ({ label: PAGE_LABELS[k], on: S.settings.size === k, fn: () => { S.settings.size = k; applyGeometry(); markDirty(); } })))),
   styles: btn => { const cur = currentStyle(); openPop(btn, pop => menu(pop, [['p', '內文'], ['h1', '標題 1'], ['h2', '標題 2'], ['h3', '標題 3'], ['h4', '標題 4'], ['h5', '標題 5'], ['h6', '標題 6'], ['quote', '引用'], ['code', '程式碼']].map(([k, n]) => ({ label: n, on: cur === k, fn: () => applyStyle(k) })))); },
+  pageColor: btn => {
+    const cur = S.settings.pageColor || null;
+    const opts = [[null, '白色（預設）', '#ffffff'], ['#000000', '黑色（黑底白字）', '#000000'], ['#1f2228', '深灰', '#1f2228'], ['#12213a', '深藍', '#12213a'], ['#f5efdf', '米色（護眼）', '#f5efdf'], ['#e9f4ea', '淺綠', '#e9f4ea'], ['#e8f1fb', '淺藍', '#e8f1fb']];
+    openPop(btn, pop => {
+      const m = menu(pop, [...opts.map(([v, l]) => ({ label: l, on: (cur || null) === v, fn: () => setPageColor(v) })), '-', { label: '其他色彩…', keep: true, fn: () => customColor(c => setPageColor(c), cur || '#ffffff') }]);
+      m.querySelectorAll('button').forEach((b, i) => { if (opts[i]) b.insertAdjacentHTML('afterbegin', `<span style="width:16px;height:16px;border-radius:4px;border:1px solid var(--line);background:${opts[i][2]};flex:none"></span>`); });
+    });
+  },
+  paperView: btn => openPop(btn, pop => menu(pop, Object.entries(PAPER_VIEWS).map(([k, l]) => ({ label: l, on: (S.ui.paperView || 'auto') === k, fn: () => { saveUi({ paperView: k }); applyPaperView(); renderRibbon(); } })))),
+  ribbonMode: btn => openPop(btn, pop => menu(pop, [['full', '完整（兩排）'], ['compact', '精簡（一排）'], ['collapsed', '收起（只留頁籤）']].map(([k, l]) => ({ label: l, on: ribbonMode() === k, key: k === 'collapsed' ? 'Ctrl+F1' : '', fn: () => setRibbonMode(k) }))), { alignRight: true }),
+  pasteMenu: btn => openPop(btn, pop => menu(pop, [{ label: '貼上', key: 'Ctrl+V', fn: A.paste }, { label: '貼上純文字', key: 'Ctrl+Shift+V', fn: A.pastePlain }, '-', { label: '全選', key: 'Ctrl+A', fn: A.selectAll }])),
   theme: btn => openPop(btn, pop => menu(pop, [['system', '跟隨系統'], ['light', '淺色'], ['dark', '深色']].map(([v, l]) => ({ label: l, on: (S.ui.theme || 'system') === v, fn: async () => { saveUi({ theme: v }); setDark(await zy.setTheme(v)); renderRibbon(); } })))),
   font: btn => {
     const cur = selectionFont();
@@ -1199,10 +1319,10 @@ const MENUS = {
   },
   zoomMenu: btn => openPop(btn, pop => menu(pop, [...[0.5, 0.75, 1, 1.25, 1.5, 2].map(z => ({ label: Math.round(z * 100) + '%', on: Math.abs(curZoom() - z) < 0.01, fn: () => (S.pdf ? (S.viewer.zoom(z), updateZoomUI()) : setZoom(z)) })), '-', { label: '符合寬度', fn: fitWidth }, { label: '整頁', fn: fitPage }]), { above: true, alignRight: true }),
 };
-function customColor(fn) {
+function customColor(fn, initial) {
   closePop();
   const inp = document.createElement('input');
-  inp.type = 'color'; inp.value = S.lastColor;
+  inp.type = 'color'; inp.value = initial || S.lastColor;
   inp.style.position = 'fixed'; inp.style.left = '-100px';
   document.body.appendChild(inp);
   inp.addEventListener('change', () => { fn(inp.value); inp.remove(); });
@@ -1401,21 +1521,123 @@ function renderOutline() {
 function setDark(dark) {
   S.dark = !!dark;
   document.documentElement.dataset.theme = S.dark ? 'dark' : 'light';
-  applyDarkPaper();
+  applyPaperView();
+  requestAnimationFrame(() => zy.setOverlay && zy.setOverlay({ color: cssVar('--panel'), symbolColor: cssVar('--ink') }));
 }
-function applyDarkPaper() {
-  document.body.classList.toggle('dark-paper', !!S.dark && S.ui.darkPaper !== false);
+const PAPER_VIEWS = { auto: '跟隨外觀', dark: '黑底白字', light: '白底黑字' };
+// 畫面上要不要把紙張反相（只改顯示）
+function invertPaper() {
+  const pv = S.ui.paperView || (S.ui.darkPaper === false ? 'light' : 'auto');
+  const pd = pageIsDark();
+  if (pv === 'dark') return !pd;
+  if (pv === 'light') return pd;
+  return !!S.dark && !pd;
+}
+function screenShowsDark() { return pageIsDark() !== invertPaper(); }
+function applyPaperView() {
+  document.body.classList.toggle('invert-paper', invertPaper());
+  const b = $('#btnPaper');
+  if (b) { const d = screenShowsDark(); b.classList.toggle('on', d); b.title = d ? '目前畫面是黑底白字，點一下改成白底黑字（只改顯示）' : '點一下把畫面改成黑底白字（只改顯示，存檔和匯出不變）'; }
   drawRuler();
+}
+function applyDarkPaper() { applyPaperView(); }
+function togglePaper() {
+  const d = screenShowsDark();
+  saveUi({ paperView: d ? 'light' : 'dark' });
+  applyPaperView();
+  if (S.tab === 'view') renderRibbon();
+  toast(d ? '畫面改成白底黑字' : '畫面改成黑底白字（只改顯示，存檔和匯出還是原本的顏色）');
+}
+function setPageColor(c) {
+  const before = S.settings.pageColor || null;
+  S.settings.pageColor = c || null;
+  if (before === S.settings.pageColor) return;
+  if (S.ui.paperView && S.ui.paperView !== 'auto') saveUi({ paperView: 'auto' });
+  applyGeometry(); applyPaperView(); markDirty(); updateDocBar();
+  // 檢查有沒有字的顏色在新底色上看不清楚
+  const dark = pageIsDark();
+  const bad = [];
+  editor.state.doc.descendants((n, pos) => {
+    if (!n.isText) return;
+    const m = n.marks.find(x => x.type.name === 'textStyle' && x.attrs.color);
+    if (!m) return;
+    const L = luminance(m.attrs.color);
+    if (L == null) return;
+    if (dark ? L < 0.12 : L > 0.75) bad.push({ pos, size: n.nodeSize, mark: m });
+  });
+  if (bad.length) {
+    toast(`有 ${bad.length} 段文字的顏色在新底色上看不清楚，要改成自動顏色嗎？`, '', [{ label: '改成自動顏色', fn: () => {
+      const tr = editor.state.tr;
+      for (const b of bad) {
+        const attrs = { ...b.mark.attrs, color: null };
+        tr.removeMark(b.pos, b.pos + b.size, b.mark);
+        if (Object.values(attrs).some(v => v != null)) tr.addMark(b.pos, b.pos + b.size, editor.schema.marks.textStyle.create(attrs));
+      }
+      editor.view.dispatch(tr);
+      toast('已改成自動顏色');
+    } }, { label: '保持原樣', fn: () => {} }]);
+  } else toast(c ? '已設定頁面色彩（會存進 Word 和 PDF）' : '頁面色彩改回白色');
+}
+/* 功能區：完整／精簡／收起 */
+function ribbonMode() { return ['full', 'compact', 'collapsed'].includes(S.ui.ribbon) ? S.ui.ribbon : 'full'; }
+function applyRibbonMode() {
+  const r = $('#ribbon');
+  r.dataset.mode = ribbonMode();
+  RC = ribbonMode() === 'compact' && !r.classList.contains('peek');
+  renderRibbon();
+  requestAnimationFrame(() => { if (S.fit && !S.pdf) computeFit(); updateSizer(); });
+}
+function setRibbonMode(m, save = true) {
+  if (m !== 'collapsed') S.ui.ribbonPrev = m;
+  S.ui.ribbon = m;
+  if (save) saveUi({ ribbon: m, ribbonPrev: S.ui.ribbonPrev });
+  closePeek(true);
+  applyRibbonMode();
+}
+function toggleCollapsed() { setRibbonMode(ribbonMode() === 'collapsed' ? (S.ui.ribbonPrev || 'full') : 'collapsed'); }
+function openPeek() { const r = $('#ribbon'); r.classList.add('peek'); RC = false; renderRibbon(); }
+function closePeek(silent) { const r = $('#ribbon'); if (!r.classList.contains('peek')) return; r.classList.remove('peek'); if (!silent) { RC = ribbonMode() === 'compact'; renderRibbon(); } }
+function initRibbonGrip() {
+  const g = $('#ribbonGrip');
+  g.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    g.setPointerCapture(e.pointerId); g.classList.add('drag'); document.body.classList.add('dragging-v');
+    const y0 = e.clientY, base = { full: 70, compact: 40, collapsed: 0 }[ribbonMode()];
+    const move = ev => {
+      const h = base + (ev.clientY - y0);
+      const m = h > 56 ? 'full' : h > 18 ? 'compact' : 'collapsed';
+      if (m !== ribbonMode()) setRibbonMode(m, false);
+    };
+    const up = () => { g.removeEventListener('pointermove', move); g.removeEventListener('pointerup', up); g.removeEventListener('pointercancel', up); g.classList.remove('drag'); document.body.classList.remove('dragging-v'); saveUi({ ribbon: ribbonMode(), ribbonPrev: S.ui.ribbonPrev }); };
+    g.addEventListener('pointermove', move); g.addEventListener('pointerup', up); g.addEventListener('pointercancel', up);
+  });
+  g.addEventListener('dblclick', toggleCollapsed);
+}
+function applyRulers() {
+  const off = !!S.ui.rulerHidden || !!S.pdf;
+  document.body.classList.toggle('rulers-off', off);
+  $('#ruler').hidden = off;
+  requestAnimationFrame(() => { if (S.fit && !S.pdf) computeFit(); updateSizer(); });
 }
 
 /* ============ 事件綁定 ============ */
 function bindUI() {
-  $('#tabs').addEventListener('click', e => { const t = e.target.closest('[data-tab]'); if (!t) return; if (S.tab !== 'table') S.prevTab = S.tab; S.tab = t.dataset.tab; renderTabs(); renderRibbon(); });
+  $('#tabs').addEventListener('click', e => {
+    const t = e.target.closest('[data-tab]'); if (!t) return;
+    const same = S.tab === t.dataset.tab;
+    if (S.tab !== 'table') S.prevTab = S.tab;
+    S.tab = t.dataset.tab;
+    renderTabs();
+    if (ribbonMode() === 'collapsed') { if (same && $('#ribbon').classList.contains('peek')) closePeek(); else openPeek(); }
+    else renderRibbon();
+  });
+  $('#tabs').addEventListener('dblclick', e => { if (e.target.closest('[data-tab]')) toggleCollapsed(); });
+  document.addEventListener('mousedown', e => { if ($('#ribbon').classList.contains('peek') && !e.target.closest('#ribbon,#tabs,#pop')) closePeek(); }, true);
   const ribbon = $('#ribbon');
   ribbon.addEventListener('mousedown', e => { if (e.target.closest('.nf')) e.preventDefault(); });
   ribbon.addEventListener('click', e => {
     const a = e.target.closest('[data-a]'), m = e.target.closest('[data-m]'), st = e.target.closest('[data-st]'), cb = e.target.closest('[data-cb]');
-    if (a && !a.disabled) { const f = A[a.dataset.a]; if (f) { closePop(); f(a); scheduleUI(); } }
+    if (a && !a.disabled) { const f = A[a.dataset.a]; if (f) { closePop(); f(a); scheduleUI(); if (ribbon.classList.contains('peek') && !['link', 'signature', 'header', 'footer', 'delTable', 'stats'].includes(a.dataset.a)) closePeek(); } }
     else if (m) { const f = MENUS[m.dataset.m]; if (f) f(m); }
     else if (st) applyStyle(st.dataset.st);
     else if (cb) { if (!$('#pop').hidden && cb.classList.contains('on-pop')) { closePop(); return; } (cb.dataset.cb === 'font' ? MENUS.font : MENUS.size_)(cb.parentElement); }
@@ -1426,9 +1648,9 @@ function bindUI() {
   $('#btnRedo').onclick = () => editor.chain().focus().redo().run();
   $('#btnFind').onclick = () => openFind(false);
   $('#btnPdf').onclick = exportPdf;
-  $('#btnSaveAs').onclick = saveAs;
   $('#tgSide').onclick = () => toggleSidebar();
-  $('#btnMore').onclick = e => openPop(e.currentTarget, pop => menu(pop, [
+  $('#btnPaper').onclick = togglePaper;
+  $('#btnFile').onclick = e => openPop(e.currentTarget, pop => menu(pop, [
     { label: '新文件', key: 'Ctrl+N', fn: () => newDoc() },
     { label: '開啟檔案…', key: 'Ctrl+O', fn: openDialog },
     { label: '立即存檔', key: 'Ctrl+S', fn: () => saveNow().then(ok => ok && toast('已存檔')), disabled: !S.doc || S.doc.kind === 'pdf' },
@@ -1440,7 +1662,7 @@ function bindUI() {
     { label: '變更紙研資料夾…', fn: changeFolder },
     '-',
     { label: `關於紙研　v${VERSION}　作者:ArchieKUO`, fn: () => toast(`紙研 v${VERSION} · 作者:ArchieKUO · 資料夾：${S.folder}`) },
-  ]), { alignRight: true });
+  ]));
   $('#docName').onclick = startRename;
   $('#btnNew').onclick = () => newDoc();
   $('#btnOpen').onclick = openDialog;
@@ -1524,6 +1746,8 @@ function onKey(e) {
   const inField = e.target.closest && e.target.closest('input,textarea') && !e.target.closest('.ProseMirror');
   if (e.key === 'Escape' && !$('#pop').hidden) { e.preventDefault(); closePop(); return; }
   if (e.key === 'F2' && !inField) { e.preventDefault(); startRename(); return; }
+  if (e.key === 'F1' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); toggleCollapsed(); return; }
+  if (e.key === 'Escape' && $('#ribbon').classList.contains('peek')) { closePeek(); return; }
   if (!mod) return;
   const handled = () => { e.preventDefault(); e.stopPropagation(); };
   if (k === 'n' && !e.shiftKey) { handled(); newDoc(); }
@@ -1597,16 +1821,18 @@ async function init() {
   setDark(S.info.dark);
   createEditor();
   applyDarkPaper();
-  $('#ruler').hidden = !!S.ui.rulerHidden;
+  applyRulers();
   applyPanels();
   showRpTab(S.ui.rpTab || 'outline');
   initSplit('#splitL', 'L');
   initSplit('#splitR', 'R');
   initRuler();
+  initVRuler();
+  initRibbonGrip();
   bindUI();
   bindFind();
   renderTabs();
-  renderRibbon();
+  applyRibbonMode();
   zy.onOpenFile(p => openPath(p));
   zy.onBeforeClose(onBeforeClose);
   zy.onFolderChanged(() => refreshList());

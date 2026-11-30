@@ -110,6 +110,10 @@ function ensureFolder() {
 }
 
 // ---------- 視窗 ----------
+const TOPBAR_H = 40;
+function overlayColors(dark, c) {
+  return { color: (c && c.color) || (dark ? '#1a202b' : '#ffffff'), symbolColor: (c && c.symbolColor) || (dark ? '#e8ecf3' : '#1c2333'), height: TOPBAR_H };
+}
 function createWindow() {
   const st = settings.window || {};
   const work = screen.getPrimaryDisplay().workAreaSize;
@@ -123,6 +127,9 @@ function createWindow() {
     icon: path.join(__dirname, 'build', 'icon.png'),
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#0f131a' : '#e4e8ef',
     autoHideMenuBar: true,
+    // 標題列和頁籤併成一行：系統的「─ □ ✕」疊在畫面右上角
+    titleBarStyle: 'hidden',
+    titleBarOverlay: overlayColors(nativeTheme.shouldUseDarkColors),
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -420,6 +427,7 @@ function registerIpc() {
   ipcMain.handle('theme:set', (_e, v) => { nativeTheme.themeSource = ['light', 'dark'].includes(v) ? v : 'system'; settings.theme = nativeTheme.themeSource; saveSettingsSoon(); return nativeTheme.shouldUseDarkColors; });
   ipcMain.handle('shell:external', (_e, url) => { if (/^https?:\/\//i.test(url)) shell.openExternal(url); return true; });
   ipcMain.handle('win:title', (_e, t) => { if (win) win.setTitle(String(t || '紙研')); return true; });
+  ipcMain.handle('win:overlay', (_e, c) => { try { if (win && win.setTitleBarOverlay) win.setTitleBarOverlay(overlayColors(nativeTheme.shouldUseDarkColors, c)); } catch { /* 不支援的系統 */ } return true; });
   ipcMain.handle('edit:paste', () => { if (win) win.webContents.paste(); return true; });
   ipcMain.handle('edit:paste-plain', () => { if (win) win.webContents.pasteAndMatchStyle(); return true; });
 }

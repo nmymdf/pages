@@ -30,6 +30,8 @@ contextBridge.exposeInMainWorld('zy', {
   setTheme: v => inv('theme:set', v),
   openExternal: url => inv('shell:external', url),
   setTitle: t => inv('win:title', t),
+  setOverlay: c => inv('win:overlay', c),
+  platform: process.platform,
   paste: () => inv('edit:paste'),
   pastePlain: () => inv('edit:paste-plain'),
   pathForFile: f => { try { return webUtils.getPathForFile(f); } catch { return ''; } },

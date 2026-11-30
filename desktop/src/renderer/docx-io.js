@@ -88,6 +88,11 @@ export async function buildDocx(json, settings, meta = {}) {
   const W = land ? ph : pw;
   const m = s.margins;
   const contentW = W - m.left - m.right;
+  const pc = hex(s.pageColor);
+  const darkPage = !!pc && (() => { const r = parseInt(pc.slice(0, 2), 16), g = parseInt(pc.slice(2, 4), 16), b = parseInt(pc.slice(4, 6), 16); return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255 < 0.45; })();
+  const C = darkPage
+    ? { quote: 'C5CAD4', link: '9CC0FF', neg: 'FF7B6B', th: '2A3140', border: '5A6478', code: '2A3140', checked: '8A93A6', head: undefined }
+    : { quote: '4A5060', link: '2F4A7A', neg: 'C0392B', th: 'F1F3F7', border: 'B9C0CC', code: 'F1F3F6', checked: '8A909C', head: '1C2333' };
 
   // 先把所有圖片準備好（依出現順序）
   const imgNodes = [];
@@ -109,7 +114,7 @@ export async function buildDocx(json, settings, meta = {}) {
         case 'strike': o.strike = true; break;
         case 'subscript': o.subScript = true; break;
         case 'superscript': o.superScript = true; break;
-        case 'code': o.font = { ascii: 'Consolas', hAnsi: 'Consolas', eastAsia: 'Microsoft JhengHei' }; o.shading = { type: D.ShadingType.CLEAR, fill: 'F1F3F6', color: 'auto' }; break;
+        case 'code': o.font = { ascii: 'Consolas', hAnsi: 'Consolas', eastAsia: 'Microsoft JhengHei' }; o.shading = { type: D.ShadingType.CLEAR, fill: C.code, color: 'auto' }; break;
         case 'highlight': { const h = hex(a.color || '#fff0a8'); if (h) o.shading = { type: D.ShadingType.CLEAR, fill: h, color: 'auto' }; break; }
         case 'textStyle': {
           const c = hex(a.color); if (c) o.color = c;
@@ -130,7 +135,7 @@ export async function buildDocx(json, settings, meta = {}) {
         const link = (n.marks || []).find(mk => mk.type === 'link');
         const props = runProps(n.marks, extra);
         if (link && link.attrs && /^https?:|^mailto:/i.test(link.attrs.href || '')) {
-          out.push(new D.ExternalHyperlink({ link: link.attrs.href, children: [new D.TextRun({ text: n.text, ...props, style: 'Hyperlink', color: props.color || '2F4A7A', underline: {} })] }));
+          out.push(new D.ExternalHyperlink({ link: link.attrs.href, children: [new D.TextRun({ text: n.text, ...props, style: 'Hyperlink', color: props.color || C.link, underline: {} })] }));
         } else {
           out.push(new D.TextRun({ text: n.text, ...props }));
         }
@@ -177,7 +182,7 @@ export async function buildDocx(json, settings, meta = {}) {
       }
       case 'blockquote':
         (n.content || []).forEach(c => pushBlock(c, {
-          run: { color: '4A5060' },
+          run: { color: C.quote },
           para: { indent: { left: 360 }, border: { left: { style: D.BorderStyle.SINGLE, size: 18, color: 'B8892B', space: 10 } } },
         }));
         break;
@@ -185,7 +190,7 @@ export async function buildDocx(json, settings, meta = {}) {
         const text = (n.content || []).map(t => t.text || '').join('');
         text.split('\n').forEach(line => blocks.push(new D.Paragraph({
           children: [new D.TextRun({ text: line, font: { ascii: 'Consolas', hAnsi: 'Consolas', eastAsia: 'Microsoft JhengHei' }, size: 20 })],
-          shading: { type: D.ShadingType.CLEAR, fill: 'F1F3F6', color: 'auto' }, spacing: { after: 0 },
+          shading: { type: D.ShadingType.CLEAR, fill: C.code, color: 'auto' }, spacing: { after: 0 },
         })));
         blocks.push(new D.Paragraph({ children: [], spacing: { after: 120 } }));
         break;
@@ -217,7 +222,7 @@ export async function buildDocx(json, settings, meta = {}) {
         const runs = [];
         const checked = kind === 'taskList' && item.attrs && item.attrs.checked;
         if (kind === 'taskList' && first) runs.push(new D.TextRun({ text: checked ? '☑ ' : '☐ ' }));
-        runs.push(...inlineRuns(c.content, checked ? { strike: true, color: '8A909C' } : {}));
+        runs.push(...inlineRuns(c.content, checked ? { strike: true, color: C.checked } : {}));
         const o = { children: runs, spacing: { after: 60 } };
         const L = Math.min(lvl, 8);
         if (!first || kind === 'taskList') o.indent = { left: 420 * (L + 1) + (kind === 'taskList' ? 0 : 0) };
@@ -247,7 +252,7 @@ export async function buildDocx(json, settings, meta = {}) {
       children: (r.content || []).map((c, ci) => {
         const a = c.attrs || {};
         const paras = [];
-        const extraRun = a.neg ? { color: 'C0392B' } : (c.type === 'tableHeader' ? { bold: true } : {});
+        const extraRun = a.neg ? { color: C.neg } : (c.type === 'tableHeader' ? { bold: true } : {});
         (c.content || []).forEach(p => {
           if (p.type === 'paragraph' || p.type === 'heading') {
             paras.push(new D.Paragraph({ children: inlineRuns(p.content, extraRun), ...paraOpts(p, a.num ? { alignment: D.AlignmentType.RIGHT, spacing: { after: 0 } } : { spacing: { after: 0 } }) }));
@@ -258,7 +263,7 @@ export async function buildDocx(json, settings, meta = {}) {
         });
         if (!paras.length) paras.push(new D.Paragraph({ children: [] }));
         const o = { children: paras, margins: { top: 60, bottom: 60, left: 100, right: 100 } };
-        const bg = hex(a.background) || (c.type === 'tableHeader' ? 'F1F3F7' : null);
+        const bg = hex(a.background) || (c.type === 'tableHeader' ? C.th : null);
         if (bg) o.shading = { type: D.ShadingType.CLEAR, fill: bg, color: 'auto' };
         if (a.colspan > 1) o.columnSpan = a.colspan;
         if (a.rowspan > 1) o.rowSpan = a.rowspan;
@@ -267,7 +272,8 @@ export async function buildDocx(json, settings, meta = {}) {
         return new D.TableCell(o);
       }),
     }));
-    blocks.push(new D.Table({ rows: tRows, columnWidths: widths.map(twip), width: { size: twip(widths.reduce((a, b) => a + b, 0)), type: D.WidthType.DXA } }));
+    const bd = { style: D.BorderStyle.SINGLE, size: 4, color: C.border };
+    blocks.push(new D.Table({ rows: tRows, columnWidths: widths.map(twip), width: { size: twip(widths.reduce((a, b) => a + b, 0)), type: D.WidthType.DXA }, borders: { top: bd, bottom: bd, left: bd, right: bd, insideHorizontal: bd, insideVertical: bd } }));
     blocks.push(new D.Paragraph({ children: [], spacing: { after: 60 } }));
     if (nCols < 1) return;
   };
@@ -285,7 +291,7 @@ export async function buildDocx(json, settings, meta = {}) {
   const bulletChars = ['•', '◦', '▪', '•', '◦', '▪', '•', '◦', '▪'];
   const numFmt = [D.LevelFormat.DECIMAL, D.LevelFormat.LOWER_LETTER, D.LevelFormat.LOWER_ROMAN, D.LevelFormat.DECIMAL, D.LevelFormat.LOWER_LETTER, D.LevelFormat.LOWER_ROMAN, D.LevelFormat.DECIMAL, D.LevelFormat.LOWER_LETTER, D.LevelFormat.LOWER_ROMAN];
   const baseFont = { ascii: 'Calibri', hAnsi: 'Calibri', eastAsia: 'Microsoft JhengHei', cs: 'Calibri' };
-  const hStyle = (id, name, size, before) => ({ id, name, basedOn: 'Normal', next: 'Normal', quickFormat: true, run: { size, bold: true, color: '1C2333', font: baseFont }, paragraph: { spacing: { before, after: 120 }, keepNext: true, keepLines: true } });
+  const hStyle = (id, name, size, before) => ({ id, name, basedOn: 'Normal', next: 'Normal', quickFormat: true, run: { size, bold: true, ...(C.head ? { color: C.head } : {}), font: baseFont }, paragraph: { spacing: { before, after: 120 }, keepNext: true, keepLines: true } });
 
   const doc = new D.Document({
     creator: meta.author || 'ArchieKUO',
@@ -306,6 +312,7 @@ export async function buildDocx(json, settings, meta = {}) {
       }],
     },
     features: { updateFields: false },
+    ...(pc ? { background: { color: pc } } : {}),
     sections: [{
       properties: {
         page: {
@@ -335,6 +342,10 @@ export async function buildDocx(json, settings, meta = {}) {
   zip.file('customXml/item1.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<zhiyan xmlns="${ZY_NS}" v="1" hash="${hash}">${payload}</zhiyan>`);
   zip.file('customXml/itemProps1.xml', '<?xml version="1.0" encoding="UTF-8" standalone="no"?>\n<ds:datastoreItem ds:itemID="{6E9A4C1B-2F3D-4B7A-9C0E-5A1D7B2C3E40}" xmlns:ds="http://schemas.openxmlformats.org/officeDocument/2006/customXml"><ds:schemaRefs><ds:schemaRef ds:uri="' + ZY_NS + '"/></ds:schemaRefs></ds:datastoreItem>');
   zip.file('customXml/_rels/item1.xml.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/customXmlProps" Target="itemProps1.xml"/></Relationships>');
+  if (pc) {
+    let st = await zip.file('word/settings.xml').async('string');
+    if (!st.includes('displayBackgroundShape')) { st = st.replace(/(<w:settings\b[^>]*>)/, '$1<w:displayBackgroundShape/>'); zip.file('word/settings.xml', st); }
+  }
   let rels = await zip.file('word/_rels/document.xml.rels').async('string');
   if (!rels.includes('../customXml/item1.xml')) {
     rels = rels.replace('</Relationships>', '<Relationship Id="rIdZhiyan1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/customXml" Target="../customXml/item1.xml"/></Relationships>');
@@ -363,6 +374,8 @@ function parseSettingsFromXml(docXml) {
     s.size = best;
     s.orient = (attr('pgSz', 'orient') === 'landscape' || w > h) ? 'l' : 'p';
   }
+  const bgm = docXml.match(/<w:background\b[^>]*\bw:color="([0-9A-Fa-f]{6})"/);
+  if (bgm && bgm[1].toUpperCase() !== 'FFFFFF') s.pageColor = '#' + bgm[1].toLowerCase();
   for (const side of ['top', 'right', 'bottom', 'left']) {
     const v = parseInt(attr('pgMar', side) || '', 10);
     if (Number.isFinite(v) && v >= 0) s.margins[side] = Math.round(v / PX_TWIP);

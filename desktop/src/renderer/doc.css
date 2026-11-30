@@ -35,3 +35,15 @@
 .zy-doc mark{background-color:#fff0a8;color:inherit;padding:0 .05em;border-radius:1px}
 .zy-doc a{color:#2f4a7a;text-decoration:underline}
 .zy-doc sub,.zy-doc sup{font-size:.75em;line-height:0}
+/* 頁面色彩是深色時（黑底白字），存檔與匯出也一樣 */
+.zy-doc[data-page="dark"]{color:#eef0f4}
+.zy-doc[data-page="dark"] h1,.zy-doc[data-page="dark"] h2,.zy-doc[data-page="dark"] h3,.zy-doc[data-page="dark"] h4,.zy-doc[data-page="dark"] h5,.zy-doc[data-page="dark"] h6{color:#ffffff}
+.zy-doc[data-page="dark"] blockquote{color:#c5cad4}
+.zy-doc[data-page="dark"] td,.zy-doc[data-page="dark"] th{border-color:#5a6478}
+.zy-doc[data-page="dark"] th{background:#2a3140}
+.zy-doc[data-page="dark"] td.neg{color:#ff7b6b}
+.zy-doc[data-page="dark"] a{color:#9cc0ff}
+.zy-doc[data-page="dark"] code,.zy-doc[data-page="dark"] pre{background:#2a3140}
+.zy-doc[data-page="dark"] mark{color:#1c2333}
+.zy-doc[data-page="dark"] hr{border-top-color:#5a6478}
+.zy-doc[data-page="dark"] ul[data-type="taskList"] li[data-checked="true"]>div{color:#8a93a6}
