@@ -8,6 +8,10 @@ import android.content.Intent;
 import android.content.res.Configuration;
 import android.database.Cursor;
 import android.provider.OpenableColumns;
+import android.print.PrintAttributes;
+import android.print.PrintDocumentAdapter;
+import android.print.ZyPdf;
+import java.io.FileInputStream;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowInsetsController;
@@ -146,6 +150,51 @@ public class MainActivity extends Activity {
 
     private boolean isNight() {
         return (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+    }
+
+    private void pdfDone(String token, boolean ok, String data) {
+        String js = "window.__zyPdfDone&&window.__zyPdfDone(" + JSONObject.quote(token) + "," + ok + "," + JSONObject.quote(data) + ")";
+        runOnUiThread(() -> web.evaluateJavascript(js, null));
+    }
+
+    private void makeTextPdf(String name, String size, boolean land, String token) {
+        try {
+            PrintAttributes.MediaSize ms = "Letter".equals(size) ? PrintAttributes.MediaSize.NA_LETTER
+                    : "A5".equals(size) ? PrintAttributes.MediaSize.ISO_A5 : PrintAttributes.MediaSize.ISO_A4;
+            if (land) ms = ms.asLandscape();
+            PrintAttributes attrs = new PrintAttributes.Builder()
+                    .setMediaSize(ms)
+                    .setResolution(new PrintAttributes.Resolution("pdf", "pdf", 600, 600))
+                    .setMinMargins(PrintAttributes.Margins.NO_MARGINS)
+                    .setColorMode(PrintAttributes.COLOR_MODE_COLOR)
+                    .build();
+            File dir = new File(getCacheDir(), "share");
+            dir.mkdirs();
+            File out = new File(dir, "zy-text.pdf");
+            PrintDocumentAdapter ad = web.createPrintDocumentAdapter(name);
+            ZyPdf.write(ad, attrs, out, new ZyPdf.Done() {
+                @Override
+                public void ok(File f) {
+                    new Thread(() -> {
+                        try (FileInputStream is = new FileInputStream(f)) {
+                            ByteArrayOutputStream bo = new ByteArrayOutputStream();
+                            byte[] buf = new byte[65536];
+                            int n;
+                            while ((n = is.read(buf)) > 0) bo.write(buf, 0, n);
+                            if (bo.size() < 200) { pdfDone(token, false, "empty"); return; }
+                            pdfDone(token, true, Base64.encodeToString(bo.toByteArray(), Base64.NO_WRAP));
+                        } catch (Throwable t) {
+                            pdfDone(token, false, t.toString());
+                        }
+                    }).start();
+                }
+
+                @Override
+                public void fail(String why) { pdfDone(token, false, why); }
+            });
+        } catch (Throwable t) {
+            pdfDone(token, false, t.toString());
+        }
     }
 
     /** 狀態列、導覽列跟著 app 外觀變色 */
@@ -315,6 +364,12 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public String version() { return BuildConfig.VERSION_NAME; }
+
+        /** 直接產生文字 PDF（不跳列印畫面），完成後呼叫 window.__zyPdfDone(token, ok, base64或原因) */
+        @JavascriptInterface
+        public void textPdf(String name, String size, boolean land, String token) {
+            runOnUiThread(() -> makeTextPdf(name, size, land, token));
+        }
 
         @JavascriptInterface
         public String takePending() { String p = pending; pending = null; return p == null ? "" : p; }

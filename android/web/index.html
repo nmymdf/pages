@@ -106,6 +106,22 @@ svg.i{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.8;stro
 :root[data-theme="dark"] #stage{filter:invert(1) hue-rotate(180deg)}
 :root[data-theme="dark"] #stage img{filter:invert(1) hue-rotate(180deg)}
 :root[data-theme="dark"] #stage .pg{background:#e9ebef;box-shadow:none}
+/* 列印（文字 PDF）：只印紙張內容 */
+@media print{
+  :root,:root[data-theme="dark"]{color-scheme:light!important;background:#fff!important}
+  html,body{height:auto!important;overflow:visible!important;background:#fff!important}
+  #app{position:static!important;height:auto!important;display:block!important;overflow:visible!important;transform:none!important}
+  .bar,#findbar,#zoomPill,.tabs,.tools,.foot,#pop,#imgUI,#dim,#sheet,#drawer,#drawerDim,#toast,#busy,#pages{display:none!important}
+  #deskWrap,#desk,#sizer{position:static!important;overflow:visible!important;width:auto!important;height:auto!important;display:block!important;inset:auto!important}
+  #stage,:root[data-theme="dark"] #stage{position:static!important;transform:none!important;width:auto!important;height:auto!important;filter:none!important}
+  #stage img,:root[data-theme="dark"] #stage img{filter:none!important}
+  #ed{padding:0!important;min-height:0!important}
+  #ed [data-push]{margin-top:0!important}
+  #ed hr.pb{break-after:page;border:0!important;margin:0!important;height:0!important;visibility:hidden}
+  #ed table,#ed img,#ed tr,#ed li{break-inside:avoid}
+  #ed h1,#ed h2,#ed h3{break-after:avoid}
+  #ed td.num{font-variant-numeric:normal}
+}
 ::highlight(find){background:#ffe58a;color:inherit}
 ::highlight(findcur){background:#ff9f43;color:#000}
 
@@ -227,6 +243,7 @@ svg.i{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.8;stro
     <button class="ib nf" id="bPlus" aria-label="新的空白紙"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
     <div class="title" id="titleBox"><button class="nf" id="titleBtn" style="width:100%;text-align:left"><b id="tName">—</b><small id="tSub"></small></button></div>
     <span class="saved" id="saved">✓ 已存</span>
+    <button class="ib nf" id="bFind" aria-label="搜尋文字"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg></button>
     <button class="ib nf" id="bUndo" aria-label="復原"><svg class="i" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg></button>
     <button class="ib nf" id="bRedo" aria-label="重做"><svg class="i" viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/></svg></button>
   </header>
@@ -248,7 +265,7 @@ svg.i{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.8;stro
   </div>
   <nav class="tabs gut" id="tabs"></nav>
   <div class="tools gut" id="tools"></div>
-  <footer class="foot gut"><span id="stat">字數 0</span><span class="sig">作者:ArchieKUO · v1.4</span></footer>
+  <footer class="foot gut"><span id="stat">字數 0</span><span class="sig">作者:ArchieKUO · v1.5</span></footer>
   <div id="pop" class="gut" hidden></div>
 </div>
 <div id="imgUI" hidden></div>
@@ -257,7 +274,7 @@ svg.i{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.8;stro
 <div id="drawerDim" hidden></div>
 <aside id="drawer" aria-label="文件選單">
   <div class="brand"><b>紙研</b><span class="sig">作者:ArchieKUO</span></div>
-  <input id="docSearch" placeholder="搜尋文件…" autocomplete="off">
+  <input id="docSearch" placeholder="搜尋所有文件的內容…" autocomplete="off">
   <button class="new" id="bNew">＋ 新文件</button>
   <div class="dlbl">我的文件 · 存在這支手機</div>
   <div id="docList"></div>
@@ -271,7 +288,7 @@ svg.i{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.8;stro
     <button class="act" data-a="help"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17.5v.01"/></svg>使用說明</button>
     <div class="themerow"><span>外觀</span><div class="seg" id="themeSeg"><button data-th="system">跟隨系統</button><button data-th="light">淺色</button><button data-th="dark">深色</button></div></div>
   </div>
-  <div class="dfoot"><span id="docCount"></span><span class="sig">作者:ArchieKUO · v1.4</span></div>
+  <div class="dfoot"><span id="docCount"></span><span class="sig">作者:ArchieKUO · v1.5</span></div>
 </aside>
 <div id="toast" hidden></div>
 <div id="busy" hidden><div id="busyMsg">處理中…</div></div>
@@ -283,7 +300,7 @@ svg.i{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.8;stro
 <script>
 (()=>{
 'use strict';
-const VERSION='1.4';
+const VERSION='1.5';
 const $=s=>document.querySelector(s);
 const ed=$('#ed'), desk=$('#desk'), stage=$('#stage'), sizer=$('#sizer'), pagesEl=$('#pages');
 const LIB={
@@ -332,8 +349,12 @@ const libCache={};
 function loadScript(u){return libCache[u]||(libCache[u]=new Promise((res,rej)=>{const s=document.createElement('script');s.src=u;s.onload=res;s.onerror=()=>{delete libCache[u];rej(new Error('元件載入失敗，請確認網路後再試'))};document.head.appendChild(s)}))}
 
 /* ---------- 版面幾何 ---------- */
+function pageCSS(){let el=document.getElementById('pageCSS');if(!el){el=document.createElement('style');el.id='pageCSS';document.head.appendChild(el)}
+  const s=cur.settings,q=t=>'"'+String(t).replace(/[\\"]/g,'\\$&').replace(/\n/g,' ')+'"';const mb='font:10pt sans-serif;color:#888';
+  const ft=[s.footer?q(s.footer+(s.pageNum?'　':'')):'',s.pageNum?'"第 " counter(page) " 頁／共 " counter(pages) " 頁"':''].filter(Boolean).join(' ');
+  el.textContent=`@page{size:${geo.W}px ${geo.H}px;margin:${geo.m}px;${s.header?`@top-center{content:${q(s.header)};${mb}}`:''}${ft?`@bottom-center{content:${ft};${mb}}`:''}}`}
 function calcGeo(){const s=cur.settings;let [w,h]=SIZES[s.size]||SIZES.A4;if(s.orient==='l')[w,h]=[h,w];const m=MARGINS[s.margin]||96;geo={W:w,H:h,m,P:h+GAP,cH:h-2*m};
-  stage.style.width=w+'px';ed.style.padding=`${m}px ${m}px ${m}px`;ed.style.boxSizing='border-box';}
+  stage.style.width=w+'px';ed.style.padding=`${m}px ${m}px ${m}px`;ed.style.boxSizing='border-box';pageCSS()}
 
 /* ---------- 分頁計算 ---------- */
 let pgRaf=0;
@@ -758,6 +779,7 @@ $('#fR').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$
 $('#fNext').onclick=()=>{if(fm.length){fi=(fi+1)%fm.length;showFind()}};
 $('#fPrev').onclick=()=>{if(fm.length){fi=(fi-1+fm.length)%fm.length;showFind()}};
 $('#fClose').onclick=closeFind;
+$('#bFind').onclick=()=>{if($('#findbar').hidden)openFind();else closeFind()};
 $('#fRep').onclick=()=>{if(fi<0)return;const r=fm[fi];r.deleteContents();r.insertNode(document.createTextNode($('#fR').value));ed.normalize();changed();doFind(true)};
 $('#fAll').onclick=()=>{if(!fm.length)return;const n=fm.length;for(let i=fm.length-1;i>=0;i--){fm[i].deleteContents();fm[i].insertNode(document.createTextNode($('#fR').value))}ed.normalize();changed();doFind();toast(`已取代 ${n} 處`)};
 
@@ -832,7 +854,14 @@ async function renderPageCanvases(scale,onProgress){
     wrap.appendChild(c);document.body.appendChild(wrap);
     try{out.push(await window.html2canvas(wrap,{scale,backgroundColor:'#ffffff',logging:false,useCORS:false,width:W,height:H,windowWidth:Math.max(W,window.innerWidth)}))}finally{wrap.remove()}
   }return out}
-async function exportPDF(){busy('準備 PDF…');await loadScript(LIB.pdf);const {W,H}=geo;
+function textPdfNative(){return new Promise(res=>{if(!(window.ZY&&window.ZY.textPdf))return res(false);
+  busy('產生 PDF…');pageCSS();const token=uid();let done=false;
+  const end=(ok,data)=>{if(done)return;done=true;clearTimeout(t);window.__zyPdfDone=null;busy();
+    if(ok){try{const blob=new Blob([b64Bytes(data)],{type:'application/pdf'});saveFile(safeName(cur.title)+'.pdf',blob);res(true)}catch(e){res(false)}}else res(false)};
+  const t=setTimeout(()=>end(false,'timeout'),30000);
+  window.__zyPdfDone=(tk,ok,data)=>{if(tk===token)end(ok,data)};
+  setTimeout(()=>{try{window.ZY.textPdf(safeName(cur.title),cur.settings.size,cur.settings.orient==='l',token)}catch(e){end(false,String(e))}},60)})}
+async function exportPDF(){if(await textPdfNative())return;if(window.ZY&&window.ZY.textPdf)toast('這支手機不支援文字 PDF，改存成圖片 PDF');busy('準備 PDF…');await loadScript(LIB.pdf);const {W,H}=geo;
   const cv=await renderPageCanvases(2,k=>busy(`產生 PDF… 第 ${k+1}／${pageCount} 頁`));
   const {jsPDF}=window.jspdf;const doc=new jsPDF({orientation:W>H?'l':'p',unit:'px',format:[W,H],hotfixes:['px_scaling'],compress:true});
   cv.forEach((c,i)=>{if(i)doc.addPage([W,H],W>H?'l':'p');doc.addImage(c.toDataURL('image/jpeg',.92),'JPEG',0,0,W,H)});
@@ -901,13 +930,16 @@ function askPdfMode(name){return new Promise(res=>{let done=false;const fin=v=>{
 const CJK=/[　-〿぀-ヿ㐀-鿿豈-﫿＀-￯]/;
 function joinText(a,b){if(!a)return b;if(!b)return a;const x=a.slice(-1),y=b[0];return(CJK.test(x)||CJK.test(y)||x===' '||y===' ')?a+b:a+' '+b}
 async function pdfToText(pdf){const n=pdf.numPages;const lines=[];
-  for(let i=1;i<=n;i++){busy(`抽出文字… 第 ${i}／${n} 頁`);const pg=await pdf.getPage(i);const tc=await pg.getTextContent();let cur=null;
+  for(let i=1;i<=n;i++){busy(`抽出文字… 第 ${i}／${n} 頁`);const pg=await pdf.getPage(i);const ph=pg.getViewport({scale:1}).height||842;const tc=await pg.getTextContent();let cur=null;
     for(const it of tc.items){if(typeof it.str!=='string')continue;const y=it.transform[5],x=it.transform[4],h=Math.abs(it.transform[3])||it.height||10;
       if(cur&&Math.abs(y-cur.y)<h*.5){const gap=x-cur.xe;cur.t+=(gap>h*.3&&!CJK.test(cur.t.slice(-1))&&!CJK.test(it.str[0]||'')&&!/\s$/.test(cur.t)?' ':'')+it.str;cur.xe=x+(it.width||0);cur.h=Math.max(cur.h,h)}
-      else if(it.str.trim()){cur={y,xe:x+(it.width||0),h,t:it.str,page:i};lines.push(cur)}
+      else if(it.str.trim()){cur={y,xe:x+(it.width||0),h,t:it.str,page:i,ph};lines.push(cur)}
       if(it.hasEOL)cur=null}
     pg.cleanup()}
-  const ls2=lines.filter(l=>l.t.trim());if(!ls2.length)return'';
+  // 去掉每頁重複的頁首、頁尾和頁碼
+  const key=t=>t.replace(/\d+/g,'#').replace(/\s+/g,'').trim();const seen={};lines.forEach(l=>{const k=key(l.t);(seen[k]=seen[k]||new Set()).add(l.page)});
+  const edge=l=>l.y>l.ph*.9||l.y<l.ph*.1;const rep=k=>n>=2&&seen[k].size>=Math.max(2,Math.ceil(n*.5));
+  const ls2=lines.filter(l=>l.t.trim()&&!(edge(l)&&rep(key(l.t))));if(!ls2.length)return'';
   const hs=ls2.map(l=>l.h).sort((a,b)=>a-b);const body=hs[Math.floor(hs.length/2)];
   const out=[];let para=null,prev=null;
   const flush=()=>{if(para){out.push(`<${para.tag}>${esc(para.t.trim())}</${para.tag}>`);para=null}};
@@ -915,7 +947,7 @@ async function pdfToText(pdf){const n=pdf.numPages;const lines=[];
     const gap=prev?prev.y-l.y:0;const brk=!prev||tag!=='p'||(para&&para.tag!=='p')||l.page!==prev.page||gap>prev.h*1.9||gap<0;
     if(brk||!para){flush();para={tag,t:l.t}}else para.t=joinText(para.t,l.t.trim());prev=l}
   flush();return out.join('')}
-async function importPdf(f){const name=f.name.replace(/\.[^.]+$/,'')||'PDF 文件';const mode=await askPdfMode(name);if(!mode)return;busy('讀取 PDF…');
+async function importPdf(f){const name=f.name.replace(/\.[^.]+$/,'')||'PDF 文件';const mode='text';busy('讀取 PDF…');
   try{await loadScript(LIB.pdfjs);const L=window.pdfjsLib;L.GlobalWorkerOptions.workerSrc='lib/pdfjs/pdf.worker.min.js';
     let pdf;try{pdf=await L.getDocument({data:new Uint8Array(await f.arrayBuffer()),cMapUrl:'lib/pdfjs/cmaps/',cMapPacked:true,standardFontDataUrl:'lib/pdfjs/standard_fonts/'}).promise}
     catch(e){busy();toast(e&&e.name==='PasswordException'?'這份 PDF 有密碼保護，目前打不開':'這份 PDF 讀不出來，檔案可能損壞',true);return}
@@ -976,7 +1008,9 @@ applyTheme();
 const SAMPLE=`<h1>紙研使用說明</h1>
 <p style="color:#5a6478">這份說明可以直接修改或刪除，之後從 ☰「使用說明」可以再叫出來。所有文件都自動存在這支手機裡。</p>
 <h2>打開 PDF 和 Word</h2>
-<p>在檔案管理員、LINE 或 Email 點 PDF 或 Word 檔，選「紙研」再按「一律使用」，以後就直接用紙研打開。打開 PDF 時可以選「照原樣」（每頁變成圖片，排版不變）或「抽出文字」（放大時自動往下折、字可以改）。</p>
+<p>在檔案管理員、LINE 或 Email 點 PDF 或 Word 檔，選「紙研」再按「一律使用」，以後就直接用紙研打開。PDF 會直接抽出文字，放大時自動往下折、字可以改；掃描成圖片的 PDF 會照原樣打開。匯出的 PDF 也是文字，可以搜尋、複製。</p>
+<h2>搜尋文字</h2>
+<p>按最上方的放大鏡，可以在這份文件裡找字、取代。☰ 選單上方的搜尋框會找所有文件的內容。</p>
 <h2>開新的空白紙</h2>
 <p>按最上方的 <b>＋</b>，就會開一張全新的空白 A4 紙。舊文件都在 ☰ 選單裡。</p>
 <h2>怎麼放截圖和文字</h2>
