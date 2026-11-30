@@ -102,6 +102,10 @@ svg.i{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.8;stro
 #ed hr.pb::after{content:"分頁";position:absolute;left:50%;top:-.8em;transform:translateX(-50%);background:#fff;padding:0 .5em;font:12px var(--sans);color:#8a909c}
 #ed mark{background:#fff0a8}
 #ed:empty::before{content:"在這裡輸入，或長按貼上截圖…";color:#9aa4b7}
+/* 深色模式：紙張跟著變深（反相＋色相轉回），圖片再反相一次保持原色；匯出不受影響 */
+:root[data-theme="dark"] #stage{filter:invert(1) hue-rotate(180deg)}
+:root[data-theme="dark"] #stage img{filter:invert(1) hue-rotate(180deg)}
+:root[data-theme="dark"] #stage .pg{background:#e9ebef;box-shadow:none}
 ::highlight(find){background:#ffe58a;color:inherit}
 ::highlight(findcur){background:#ff9f43;color:#000}
 
@@ -192,6 +196,10 @@ svg.i{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.8;stro
 .docacts input{flex:1 1 140px;min-width:0;border:1.5px solid var(--accent);border-radius:10px;padding:7px 10px;background:var(--bg)}
 .docacts input.err{border-color:var(--danger);background:var(--danger-bg)}
 .acts{border-top:1px solid var(--line);padding:6px 0}
+.pdfmode{display:flex;flex-direction:column;gap:10px;margin-bottom:12px}
+.pdfmode button{text-align:left;padding:12px 14px;border-radius:14px;background:var(--chip);display:flex;flex-direction:column;gap:4px}
+.pdfmode b{font-size:15px}
+.pdfmode span{font-size:13px;color:var(--ink2);line-height:1.6}
 .themerow{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 20px 6px;font-size:14px}
 .seg{display:flex;background:var(--chip);border-radius:10px;padding:3px;gap:2px}
 .seg button{padding:6px 10px;border-radius:8px;font-size:13px;color:var(--ink2)}
@@ -240,7 +248,7 @@ svg.i{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.8;stro
   </div>
   <nav class="tabs gut" id="tabs"></nav>
   <div class="tools gut" id="tools"></div>
-  <footer class="foot gut"><span id="stat">字數 0</span><span class="sig">作者:ArchieKUO · v1.3</span></footer>
+  <footer class="foot gut"><span id="stat">字數 0</span><span class="sig">作者:ArchieKUO · v1.4</span></footer>
   <div id="pop" class="gut" hidden></div>
 </div>
 <div id="imgUI" hidden></div>
@@ -263,7 +271,7 @@ svg.i{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.8;stro
     <button class="act" data-a="help"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17.5v.01"/></svg>使用說明</button>
     <div class="themerow"><span>外觀</span><div class="seg" id="themeSeg"><button data-th="system">跟隨系統</button><button data-th="light">淺色</button><button data-th="dark">深色</button></div></div>
   </div>
-  <div class="dfoot"><span id="docCount"></span><span class="sig">作者:ArchieKUO · v1.3</span></div>
+  <div class="dfoot"><span id="docCount"></span><span class="sig">作者:ArchieKUO · v1.4</span></div>
 </aside>
 <div id="toast" hidden></div>
 <div id="busy" hidden><div id="busyMsg">處理中…</div></div>
@@ -275,7 +283,7 @@ svg.i{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.8;stro
 <script>
 (()=>{
 'use strict';
-const VERSION='1.3';
+const VERSION='1.4';
 const $=s=>document.querySelector(s);
 const ed=$('#ed'), desk=$('#desk'), stage=$('#stage'), sizer=$('#sizer'), pagesEl=$('#pages');
 const LIB={
@@ -887,10 +895,32 @@ async function exportDocx(){busy('產生 Word 檔…');await loadScript(LIB.docx
 
 /* ---------- 匯入 ---------- */
 $('#fDoc').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;closeDrawer();await importDocFile(f)};
-async function importPdf(f){const name=f.name.replace(/\.[^.]+$/,'')||'PDF 文件';busy('讀取 PDF…');
+function askPdfMode(name){return new Promise(res=>{let done=false;const fin=v=>{if(done)return;done=true;res(v)};
+  const s=openSheet(`<h3>怎麼打開「${esc(name)}」？</h3><div class="pdfmode"><button class="nf" data-m="img"><b>照原樣</b><span>每頁變成圖片，排版、表格、印章都不變。字不能改，放大時要左右滑。</span></button><button class="nf" data-m="text"><b>抽出文字</b><span>只取出文字，放大時自動往下折，字可以直接改。排版、表格框線、圖片會不見。</span></button></div><div class="row"><button class="pill nf" data-m="">取消</button></div>`,()=>fin(null));
+  s.onclick=e=>{const b=e.target.closest('[data-m]');if(!b)return;const v=b.dataset.m||null;fin(v);closeSheet()}})}
+const CJK=/[　-〿぀-ヿ㐀-鿿豈-﫿＀-￯]/;
+function joinText(a,b){if(!a)return b;if(!b)return a;const x=a.slice(-1),y=b[0];return(CJK.test(x)||CJK.test(y)||x===' '||y===' ')?a+b:a+' '+b}
+async function pdfToText(pdf){const n=pdf.numPages;const lines=[];
+  for(let i=1;i<=n;i++){busy(`抽出文字… 第 ${i}／${n} 頁`);const pg=await pdf.getPage(i);const tc=await pg.getTextContent();let cur=null;
+    for(const it of tc.items){if(typeof it.str!=='string')continue;const y=it.transform[5],x=it.transform[4],h=Math.abs(it.transform[3])||it.height||10;
+      if(cur&&Math.abs(y-cur.y)<h*.5){const gap=x-cur.xe;cur.t+=(gap>h*.3&&!CJK.test(cur.t.slice(-1))&&!CJK.test(it.str[0]||'')&&!/\s$/.test(cur.t)?' ':'')+it.str;cur.xe=x+(it.width||0);cur.h=Math.max(cur.h,h)}
+      else if(it.str.trim()){cur={y,xe:x+(it.width||0),h,t:it.str,page:i};lines.push(cur)}
+      if(it.hasEOL)cur=null}
+    pg.cleanup()}
+  const ls2=lines.filter(l=>l.t.trim());if(!ls2.length)return'';
+  const hs=ls2.map(l=>l.h).sort((a,b)=>a-b);const body=hs[Math.floor(hs.length/2)];
+  const out=[];let para=null,prev=null;
+  const flush=()=>{if(para){out.push(`<${para.tag}>${esc(para.t.trim())}</${para.tag}>`);para=null}};
+  for(const l of ls2){const tag=l.h>body*1.5?'h2':l.h>body*1.2?'h3':'p';
+    const gap=prev?prev.y-l.y:0;const brk=!prev||tag!=='p'||(para&&para.tag!=='p')||l.page!==prev.page||gap>prev.h*1.9||gap<0;
+    if(brk||!para){flush();para={tag,t:l.t}}else para.t=joinText(para.t,l.t.trim());prev=l}
+  flush();return out.join('')}
+async function importPdf(f){const name=f.name.replace(/\.[^.]+$/,'')||'PDF 文件';const mode=await askPdfMode(name);if(!mode)return;busy('讀取 PDF…');
   try{await loadScript(LIB.pdfjs);const L=window.pdfjsLib;L.GlobalWorkerOptions.workerSrc='lib/pdfjs/pdf.worker.min.js';
     let pdf;try{pdf=await L.getDocument({data:new Uint8Array(await f.arrayBuffer()),cMapUrl:'lib/pdfjs/cmaps/',cMapPacked:true,standardFontDataUrl:'lib/pdfjs/standard_fonts/'}).promise}
     catch(e){busy();toast(e&&e.name==='PasswordException'?'這份 PDF 有密碼保護，目前打不開':'這份 PDF 讀不出來，檔案可能損壞',true);return}
+    if(mode==='text'){const html=await pdfToText(pdf);if(html){await saveNow();await newDoc(name,html+'<p><br></p>');busy();toast(`已抽出「${name}」的文字`);try{pdf.destroy()}catch(e){}return}
+      var scanned=true;}
     const n=pdf.numPages;const v1=(await pdf.getPage(1)).getViewport({scale:1});const land=v1.width>v1.height;
     const [pw,ph]=SIZES.A4;const W=land?ph:pw,H=land?pw:ph,m=MARGINS.narrow,cw=W-2*m,ch=H-2*m-40;const parts=[];
     for(let i=1;i<=n;i++){busy(`讀取 PDF… 第 ${i}／${n} 頁`);const pg=await pdf.getPage(i);const v0=pg.getViewport({scale:1});
@@ -898,7 +928,7 @@ async function importPdf(f){const name=f.name.replace(/\.[^.]+$/,'')||'PDF 文�
       const c=document.createElement('canvas');c.width=Math.ceil(vp.width);c.height=Math.ceil(vp.height);const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);
       await pg.render({canvasContext:g,viewport:vp}).promise;parts.push(`<p style="text-align:center"><img class="pdfpage" src="${c.toDataURL('image/jpeg',.86)}" style="width:${dw}px" alt="第 ${i} 頁"></p>`);
       if(i<n)parts.push('<hr class="pb">');c.width=c.height=0;pg.cleanup()}
-    await saveNow();await newDoc(name,parts.join('')+'<p><br></p>',{pdf:true,settings:{...DEF_SET(),margin:'narrow',orient:land?'l':'p',pageNum:false}});busy();toast(`已打開「${name}」，共 ${n} 頁`);try{pdf.destroy()}catch(e){}}
+    await saveNow();await newDoc(name,parts.join('')+'<p><br></p>',{pdf:true,settings:{...DEF_SET(),margin:'narrow',orient:land?'l':'p',pageNum:false}});busy();toast((typeof scanned!=='undefined'&&scanned?'這份 PDF 是掃描的圖片，抽不到文字，已改用「照原樣」打開，':`已打開「${name}」，`)+`共 ${n} 頁`);try{pdf.destroy()}catch(e){}}
   catch(err){busy();toast('PDF 打開失敗：'+((err&&err.message)||'未知原因'),true)}}
 async function importDocFile(f){const name=f.name.replace(/\.[^.]+$/,'')||'未命名文件';
   if(/\.pdf$/i.test(f.name)||f.type==='application/pdf')return importPdf(f);
@@ -946,13 +976,13 @@ applyTheme();
 const SAMPLE=`<h1>紙研使用說明</h1>
 <p style="color:#5a6478">這份說明可以直接修改或刪除，之後從 ☰「使用說明」可以再叫出來。所有文件都自動存在這支手機裡。</p>
 <h2>打開 PDF 和 Word</h2>
-<p>在檔案管理員、LINE 或 Email 點 PDF 或 Word 檔，選「紙研」再按「一律使用」，以後就直接用紙研打開。PDF 每一頁會照原樣放在紙上，可以在旁邊加字、加簽名，再匯出成新的 PDF。</p>
+<p>在檔案管理員、LINE 或 Email 點 PDF 或 Word 檔，選「紙研」再按「一律使用」，以後就直接用紙研打開。打開 PDF 時可以選「照原樣」（每頁變成圖片，排版不變）或「抽出文字」（放大時自動往下折、字可以改）。</p>
 <h2>開新的空白紙</h2>
 <p>按最上方的 <b>＋</b>，就會開一張全新的空白 A4 紙。舊文件都在 ☰ 選單裡。</p>
 <h2>怎麼放截圖和文字</h2>
 <ul><li>在紙面上<b>長按</b>要放的位置，選「貼上」。截圖、相片、網頁或 LINE 的文字都可以。</li><li>也可以從「插入」選<b>相簿</b>或<b>拍照</b>。</li><li>點一下圖片，用四個角的圓點拖曳縮放，上方可以靠左、置中、靠右、旋轉或刪除。</li></ul>
 <h2>手指縮放</h2>
-<p>兩指張開放大，字會變大並<b>自動往下折</b>，只要上下滑。點右上角的比例就回到「符合寬度」，看到一張張 A4 紙和頁碼。</p><p>想在放大時也照 A4 排版看，到「檢視」打開「版面檢視」。匯出的 PDF／Word 一律照 A4 排版。</p>
+<p>兩指張開放大，字會變大並<b>自動往下折</b>，只要上下滑。點右上角的比例就回到「符合寬度」，看到一張張 A4 紙和頁碼。</p><p>深色模式時紙張也會變深色，匯出的 PDF／Word 還是白底黑字。</p><p>想在放大時也照 A4 排版看，到「檢視」打開「版面檢視」。匯出的 PDF／Word 一律照 A4 排版。</p>
 <h2>待辦範例</h2>
 <ul class="todo"><li class="ok">建立第一份文件</li><li>貼上一張截圖試試看</li><li>從 ☰ 選單匯出 PDF，選「存到下載」或「分享」</li></ul>
 <h2>表格範例</h2>
